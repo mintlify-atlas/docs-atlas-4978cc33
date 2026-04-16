@@ -1,0 +1,620 @@
+---
+title: "Build Your First layline.io Workflow"
+description: "Walk through a complete CSV processing pipeline: define formats, configure sources and sinks, wire up a mapping processor and router, deploy, and run."
+---
+
+This tutorial walks you through building a real data processing workflow in layline.io. By the end you will have a working pipeline that reads CSV transaction records from a file, maps them into a different output structure, routes records to two different output files by type, and optionally appends a trailer record summarizing each file.
+
+**Time to complete:** approximately 15–20 minutes.
+
+<Info>
+  **Prerequisites:** layline.io must be installed and running — either via [local install](/quickstart/install-local) or [Docker](/quickstart/install-docker). This tutorial assumes a standard local installation.
+</Info>
+
+## What you are building
+
+**Scenario:** A system produces transaction records as CSV files. You need to:
+
+1. Read the input CSV file
+2. Map and transform records into a different output structure
+3. Route records to different output files based on transaction type
+4. Write the results to two separate files
+5. Optionally append a trailer record at stream end
+
+```mermaid
+flowchart LR
+   FI[File Input] --> MP[Mapping Processor]
+   MP --> R[Router]
+   R -->|type=A records| JSA[JavaScript Processor A]
+   R -->|type=B records| JSB[JavaScript Processor B]
+   JSA --> FOA[File Output A]
+   JSB --> FOB[File Output B]
+```
+
+<Steps>
+
+<Step title="Create a new project">
+
+First create a directory on your local machine to store the project (the Configuration Center cannot create directories for you):
+
+```bash
+mkdir -p /Users/<yourname>/layline-projects
+```
+
+Then:
+
+1. Open the **Configuration Center** at `http://localhost:5841` and log in with `admin` / `admin`.
+2. On the right navigation, expand **Create New Project**.
+3. Name the project `simple-filter`. Optionally add a description.
+4. Enter the path to your new project directory, for example `/Users/<yourname>/layline-projects/simple-filter`.
+5. Click **Create**.
+
+You are now inside an empty project.
+
+</Step>
+
+<Step title="Define the input format">
+
+Tell layline.io what your input data looks like by creating a Format Asset.
+
+1. In the left panel, navigate to the **Formats** leaf in the asset tree.
+2. Click the arrow next to it and select **Add Generic Format**.
+3. Name it `TransactionFormat`.
+4. Paste the following grammar into the format editor:
+
+```javascript
+format {
+   name = "Transaction Format"
+   description = "Simple CSV transaction format"
+   start-element = "File"
+   target-namespace = "Transaction"
+
+   elements = [
+      {
+         name = "File"
+         type = "Sequence"
+         references = [
+            {
+               name = "Header"
+               referenced-element = "Header"
+            },
+            {
+               name = "Details"
+               max-occurs = "unlimited"
+               referenced-element = "Detail"
+            }
+         ]
+      },
+      {
+         name = "Header"
+         type = "Separated"
+         regular-expression = "HEADER"
+         separator-regular-expression = ","
+         separator = ","
+         terminator-regular-expression = "\\r?\\n"
+         terminator = "\\n"
+
+         mapping = {
+            message = "Header"
+            element = "TRANS_IN"
+         }
+
+         parts = [
+            {
+               name = "RECORD_TYPE"
+               type = "RegExpr"
+               regular-expression = "[^,\\n]*"
+               value.type = "Text.String"
+            },
+            {
+               name = "VERSION"
+               type = "RegExpr"
+               regular-expression = "[^,\\n]*"
+               value.type = "Text.String"
+            }
+         ]
+      },
+      {
+         name = "Detail"
+         type = "Separated"
+         regular-expression = "TXN"
+         separator-regular-expression = ","
+         separator = ","
+         terminator-regular-expression = "\\r?\\n"
+         terminator = "\\n"
+
+         mapping = {
+            message = "Detail"
+            element = "TRANS_IN"
+         }
+
+         parts = [
+            {
+               name = "RECORD_TYPE"
+               type = "RegExpr"
+               regular-expression = "[^,\\n]*"
+               value.type = "Text.String"
+            },
+            {
+               name = "ID"
+               type = "RegExpr"
+               regular-expression = "[^,\\n]*"
+               value.type = "Text.String"
+            },
+            {
+               name = "TYPE"
+               type = "RegExpr"
+               regular-expression = "[^,\\n]*"
+               value.type = "Text.String"
+            },
+            {
+               name = "AMOUNT"
+               type = "RegExpr"
+               regular-expression = "[^,\\n]*"
+               value = {
+                  type = "Text.Decimal"
+               }
+            },
+            {
+               name = "DESCRIPTION"
+               type = "RegExpr"
+               regular-expression = "[^,\\n]*"
+               value.type = "Text.String"
+            }
+         ]
+      }
+   ]
+}
+```
+
+This grammar defines a CSV file with one mandatory header record and an unlimited number of transaction detail records.
+
+</Step>
+
+<Step title="Define the output format">
+
+For output, define a different structure so the Mapping Processor performs an actual transformation. The output format has no header, an unlimited number of transaction records, and an optional trailer record.
+
+1. In the **Formats** panel, click **Add Format** again and select **Add Generic Format**.
+2. Name it `TransactionOutputFormat`.
+3. Paste the following grammar:
+
+```javascript
+format {
+   name = "Transaction Output Format"
+   description = "Output CSV with transformed transaction rows and optional trailer"
+   start-element = "File"
+   target-namespace = "TransactionOut"
+
+   elements = [
+      {
+         name = "File"
+         type = "Sequence"
+         references = [
+            {
+               name = "Transactions"
+               min-occurs = 0
+               max-occurs = "unlimited"
+               referenced-element = "Transaction"
+            },
+            {
+               name = "Trailer"
+               min-occurs = 0
+               max-occurs = 1
+               referenced-element = "Trailer"
+            }
+         ]
+      },
+      {
+         name = "Transaction"
+         type = "Separated"
+         regular-expression = "OUT"
+         separator-regular-expression = ","
+         separator = ","
+         terminator-regular-expression = "\\r?\\n"
+         terminator = "\\n"
+
+         mapping = {
+            message = "Transaction"
+            element = "TransactionOut"
+         }
+
+         parts = [
+            {
+               name = "RECORD_TYPE"
+               type = "RegExpr"
+               regular-expression = "[^,\\n]*"
+               value.type = "Text.String"
+            },
+            {
+               name = "TRANSACTION_ID"
+               type = "RegExpr"
+               regular-expression = "[^,\\n]*"
+               value.type = "Text.String"
+            },
+            {
+               name = "TYPE_LABEL"
+               type = "RegExpr"
+               regular-expression = "[^,\\n]*"
+               value.type = "Text.String"
+            },
+            {
+               name = "AMOUNT"
+               type = "RegExpr"
+               regular-expression = "[^,\\n]*"
+               value = {
+                  type = "Text.Decimal"
+               }
+            },
+            {
+               name = "DESCRIPTION"
+               type = "RegExpr"
+               regular-expression = "[^,\\n]*"
+               value.type = "Text.String"
+            }
+         ]
+      },
+      {
+         name = "Trailer"
+         type = "Separated"
+         regular-expression = "TRL"
+         separator-regular-expression = ","
+         separator = ","
+         terminator-regular-expression = "\\r?\\n"
+         terminator = "\\n"
+
+         mapping = {
+            message = "Trailer"
+            element = "TransactionOut"
+         }
+
+         parts = [
+            {
+               name = "RECORD_TYPE"
+               type = "RegExpr"
+               regular-expression = "[^,\\n]*"
+               value.type = "Text.String"
+            },
+            {
+               name = "RECORD_COUNT"
+               type = "RegExpr"
+               regular-expression = "[^,\\n]*"
+               value = {
+                  type = "Text.Integer"
+               }
+            },
+            {
+               name = "TOTAL_AMOUNT"
+               type = "RegExpr"
+               regular-expression = "[^,\\n]*"
+               value = {
+                  type = "Text.Decimal"
+               }
+            }
+         ]
+      }
+   ]
+}
+```
+
+</Step>
+
+<Step title="Configure a File Source">
+
+A File Source Asset describes the physical parameters to read files from folders.
+
+1. In the Asset Tree, navigate to the **Sources** category and add a new asset.
+2. Select **File System Source** as the asset type.
+3. Name it `Input-Source`.
+4. Go to the **Folders** section and click **Add a Folder**.
+5. Name the folder `Input-Folder`.
+6. In **Input Directory**, enter your input folder path, for example `/tmp/layline/in`. Create the directory if it does not exist.
+7. Repeat for **Done Directory** (`/tmp/layline/done`) and **Error Directory** (`/tmp/layline/err`), creating those directories too.
+
+</Step>
+
+<Step title="Configure File Sinks">
+
+You need two File Sink Assets — one for type A output and one for type B output.
+
+**Sink for type A:**
+
+1. Add a **File System Sink** asset.
+2. Name it `Output-Sink-A`.
+3. In the **Folders** section, click **Add a Folder**.
+4. Name it `Output-Folder`.
+5. Set **Output Directory** to `/tmp/layline/out/type-a`.
+6. Set **Temporary Directory** to `/tmp/layline/out/type-a/tmp`.
+
+**Sink for type B:**
+
+Repeat the above steps but name the asset `Output-Sink-B` and use `/tmp/layline/out/type-b` and `/tmp/layline/out/type-b/tmp` as the directories.
+
+</Step>
+
+<Step title="Create a workflow and add a File Input processor">
+
+1. Navigate to the **Workflow** tab.
+2. In the toolbar click **Select Workflow → Add a new Workflow**.
+3. Name it `FilterTransactions`.
+4. Click **Add Processor** and select **Stream Input** from the list.
+5. Name it `File-Input` and select **Create without Asset**.
+6. With the node selected on the canvas, fill in the right panel:
+   - **Format → Assigned Format:** select `TransactionFormat`
+   - **Source → Assigned Source:** select `Input-Source`
+
+</Step>
+
+<Step title="Add a Mapping Processor">
+
+The Mapping Processor transforms each input record into the output structure.
+
+1. Add a **Mapping Processor** to the Workflow.
+2. Name it `MapForOutput`.
+3. Connect the output port of `File-Input` to the input port of `MapForOutput`.
+4. In the details pane, configure two mapping scenarios:
+
+   **Scenario 1 — HeaderRemoval:**
+   - Name: `HeaderRemoval`
+   - Source message that triggers the scenario: `Header`
+   - No mapping steps needed. This removes the header from the data stream — it is not forwarded downstream.
+
+   **Scenario 2 — MapForOutput:**
+   - Name: `MapForOutput`
+   - Source message: `Detail`
+   - Enable **Forward original message** and **Update original message**
+   - Add these mapping steps:
+     - `target.TRANS_OUT.RECORD_TYPE` := `"OUT"`
+     - `target.TRANS_OUT.TRANSACTION_ID` := `source.TRANS_IN.ID`
+     - Conditional element: `source.TRANS_IN.TYPE == "A"` → `target.TRANS_OUT.TYPE_LABEL` := `"TYPE_A"`
+     - Conditional element: `source.TRANS_IN.TYPE == "B"` → `target.TRANS_OUT.TYPE_LABEL` := `"TYPE_B"`
+     - `target.TRANS_OUT.AMOUNT` := `source.TRANS_IN.AMOUNT`
+     - `target.TRANS_OUT.DESCRIPTION` := `source.TRANS_IN.DESCRIPTION`
+
+</Step>
+
+<Step title="Add a Router">
+
+The Router splits the data stream by transaction type.
+
+1. Add a **Router** processor to the Workflow.
+2. Name it `Router`.
+3. Connect the output port of `MapForOutput` to the input port of `Router`.
+4. Add a second output port to the Router (it now has two: rename them `Output-A` and `Output-B`).
+5. In the **Filter & Routing-Rules** section, click **Add at End** and configure:
+
+   **Rule Label-A:**
+   - Rule Name: `Label-A`
+   - Condition: `message.Detail.TRANS_OUT.TYPE_LABEL == "TYPE_A"`
+   - Emit Port: `Output-A`
+
+   **Rule Label-B:**
+   - Rule Name: `Label-B`
+   - Condition: `message.Detail.TRANS_OUT.TYPE_LABEL == "TYPE_B"`
+   - Emit Port: `Output-B`
+
+</Step>
+
+<Step title="Add File Output processors">
+
+**Output A** (for type A transactions):
+
+1. Add a **Stream Output** asset to the canvas.
+2. Connect it to the `Output-A` port of the Router.
+3. In the properties panel:
+   - **Format:** `TransactionOutputFormat`
+   - **Sink:** `Output-Sink-A`
+
+**Output B** (for type B transactions):
+
+1. Add another **Stream Output** asset to the canvas.
+2. Connect it to the `Output-B` port of the Router.
+3. In the properties panel:
+   - **Format:** `TransactionOutputFormat`
+   - **Sink:** `Output-Sink-B`
+
+</Step>
+
+<Step title="(Optional) Add trailer processors for stream-end summary rows">
+
+Perform this step if you want each output file to end with a trailer row (`TRL,<count>,<sum>`).
+
+**Create the trailer script:**
+
+1. Navigate to the **Sources** tab.
+2. In the tree, click the drop-down next to the **main** leaf and pick **Add file**.
+3. Name it `TrailerCalc.js`, set **File Type** to `JavaScript`, **Template** to `Empty JavaScript`, and confirm with **OK**.
+4. Paste the following into the editor:
+
+```javascript
+/**
+ * Simple script to create trailer record.
+ * Data for trailer is recorded during processing of detail messages.
+ */
+
+const OUTPUT_PORT = processor.getOutputPort('Output-1');
+
+let recordCount = 0;    // counter for detail records
+let totalAmount = 0.0;  // sum of amounts
+
+export function onMessage() {
+  stream.logInfo('--- message: ' + message);
+
+  if (message.exists(dataDictionary.type.Detail)) {
+     recordCount += 1;
+     totalAmount += message.data.TRANS_IN.AMOUNT;
+  }
+
+  stream.emit(message, OUTPUT_PORT);
+}
+
+export function onStreamEnd() {
+  // Create a trailer message at the end of the stream
+  const trailer = dataDictionary.createMessage(dataDictionary.type.Trailer);
+
+  trailer.data.TRANS_OUT = {
+     RECORD_TYPE: 'TRL',
+     RECORD_COUNT: recordCount,
+     TOTAL_AMOUNT: totalAmount
+  };
+
+  stream.logInfo('--- trailer: ' + trailer);
+  stream.emit(trailer, OUTPUT_PORT);
+}
+```
+
+**Create a JavaScript Asset from the script:**
+
+1. Navigate to the **Asset** tab.
+2. Under **Flow Processors**, add a **JavaScript Asset**.
+3. Name it `Trailer-Calc`.
+4. In **Javascript Settings**, select the `TrailerCalc.js` script from the drop-down.
+
+**Add the processors to the workflow:**
+
+1. Navigate to the **Workflows** tab.
+2. Add a JavaScript Processor named `Trailer-Calc-A`, based on the `Trailer-Calc` Asset. Insert it between `Router` port `Output-A` and `File-Output-A`.
+3. Add another JavaScript Processor named `Trailer-Calc-B`, also based on `Trailer-Calc`. Insert it between `Router` port `Output-B` and `File-Output-B`.
+
+<Tip>
+  Both `Trailer-Calc-A` and `Trailer-Calc-B` reuse the same `Trailer-Calc` Asset. This is an example of Asset reuse: one Asset definition, two independent processor instances in the same Workflow.
+</Tip>
+
+</Step>
+
+<Step title="Deploy to the Reactive Engine">
+
+1. In the top menu, navigate to the **Deployment** tab.
+2. Create a new **Engine Configuration**:
+   - Name it `Local-Engine`.
+   - Under **Assets to Deploy**, click **Deploy all Workflows**.
+   - In the **Tag** field, enter `simple-filter-${build:timestamp}`.
+3. Save.
+4. Under **Deploy to Cluster**:
+   - Select **Deploy to Cluster** from the drop-down.
+   - Choose `Local` from **Pick Cluster to Deploy to**.
+   - Click **Transfer Deployment to Cluster**.
+   - If prompted for credentials, enter `admin` / `admin`.
+
+If all validations pass, you will see a confirmation dialog. If the deployment fails, the error message will indicate the root cause. Fix the issue and retry.
+
+</Step>
+
+<Step title="Activate and start the workflow">
+
+**Activate the deployment:**
+
+1. Navigate to the **Operations** tab and select `Local Cluster` from the drop-down.
+2. In the **Cluster** tab, go to **Controller → Deployment Storage**.
+3. Select the top row and click **Make Default** in the Action column. This activates the deployment on the cluster.
+
+**Verify engine state:**
+
+1. Open the **Engine State** tab.
+2. All deployed elements should appear green. If any item is red, check the problem description in the right panel, fix the issue (for example, create a missing directory), and it should turn green automatically.
+
+**Scale the workflow:**
+
+At this point no workflow instances are running yet. You need to tell the cluster how many instances to run:
+
+1. Go back to the **Cluster** tab.
+2. Select **Controllers → Scheduler Master** in the tree.
+3. In the right panel, make sure your Workflow is selected in the drop-down.
+4. Set **# of target instances** to `1`.
+
+After a few seconds the workflow will show as running.
+
+</Step>
+
+<Step title="Run the workflow with sample data">
+
+Create the required directories if you have not done so already:
+
+```bash
+mkdir -p /tmp/layline/in /tmp/layline/done /tmp/layline/err \
+         /tmp/layline/out/type-a /tmp/layline/out/type-a/tmp \
+         /tmp/layline/out/type-b /tmp/layline/out/type-b/tmp
+```
+
+Create a sample input file `transactions.csv`:
+
+```csv
+HEADER,1.0
+TXN,TXN001,A,100.50,Payment for item 1
+TXN,TXN002,B,250.00,Payment for item 2
+TXN,TXN003,A,75.25,Payment for item 3
+TXN,TXN004,B,500.00,Payment for item 4
+TXN,TXN005,A,125.00,Payment for item 5
+```
+
+Drop the file into `/tmp/layline/in/`.
+
+In the Configuration Center, go to **Operations → Audit Trail → Streams** to monitor processing. When the file is processed successfully:
+
+- `/tmp/layline/out/type-a/transactions.csv` contains transformed `OUT` rows for type A records
+- `/tmp/layline/out/type-b/transactions.csv` contains transformed `OUT` rows for type B records
+- If you completed step 10, each file ends with one `TRL` row
+- The input file has been moved to `/tmp/layline/done/`
+
+```text
+/tmp/layline/
+├── done/
+│   └── transactions.csv
+├── err/
+├── in/
+└── out/
+    ├── type-a/
+    │   ├── tmp/
+    │   └── transactions.csv
+    └── type-b/
+        ├── tmp/
+        └── transactions.csv
+```
+
+</Step>
+
+</Steps>
+
+## What you have learned
+
+In this tutorial you:
+
+- Created a layline.io project with input and output Format Assets
+- Built a Workflow with a File Input, Mapping Processor, Router, and two File Outputs
+- Optionally added stream-end trailer rows using a JavaScript `onStreamEnd()` handler
+- Deployed the Workflow to a local Reactive Engine
+- Ran it end-to-end and monitored the results in the Audit Trail
+
+## Running the workflow again
+
+layline.io tracks streams it has already processed to prevent duplicate processing. To run the same file again, either rename the file before dropping it into the input folder, or reset the source in the Access Coordinator:
+
+1. Go to **Operations → Cluster → Access Coordinator**.
+2. Select the **Sources Coordinator** tab.
+3. Select `File-Input` from the list.
+4. Reset the source entry. The file will be eligible for processing again on the next drop.
+
+## Download the ready-made project
+
+If you prefer to import the finished project rather than build it step by step, download it:
+
+- **Project archive:** [simple-filter.zip](https://download.layline.io/sample_projects/simple-filter.zip)
+- **Sample data:** [transactions.csv](https://download.layline.io/sample_projects/transactions.csv)
+
+To import:
+
+1. Close any open project.
+2. In the **Project** tab, expand **Import from Archive**.
+3. Fill in the project name (no spaces), the target directory, and attach the zip file.
+4. Click **Import**, then **Open**.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Core concepts in depth" icon="book-open" href="/quickstart/core-concepts">
+    Deepen your understanding of Projects, Assets, and Workflows.
+  </Card>
+  <Card title="Asset reference" icon="list" href="/assets">
+    Explore all available source, processor, and sink types.
+  </Card>
+</CardGroup>

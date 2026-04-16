@@ -1,0 +1,149 @@
+---
+title: "Audit Trail: Workflow Execution History"
+description: "Browse the complete record of workflow executions and stream events. Use the Audit Trail to investigate failures, trace data, and review processing history."
+---
+
+The Audit Trail provides a comprehensive, searchable record of everything that has happened in your layline.io cluster over time. Where the Alarm Center shows you current problems and the node logs expose low-level infrastructure events, the Audit Trail is your historical record: every workflow execution that was started, completed, or failed, and every stream event that passed through the system. It answers the question "what happened, when, and with what result?" — making it the essential tool for post-incident investigation, compliance auditing, and understanding the processing history of specific data items.
+
+## What the Audit Trail captures
+
+The Audit Trail records events in two categories:
+
+<CardGroup cols={2}>
+  <Card title="Workflow executions" icon="diagram-project">
+    A record of every workflow instance lifecycle event: when a workflow started, when it completed successfully, and when it failed. Each entry includes the workflow name, the node it ran on, timestamps, and the outcome.
+  </Card>
+  <Card title="Stream events" icon="wave-square">
+    A record of data arrival, processing milestones, and stream lifecycle events. Stream event entries let you trace the journey of data items through the pipeline — from source arrival through processing to sink delivery.
+  </Card>
+</CardGroup>
+
+<Note>
+  System events such as alarm triggers, node status changes, and controller lifecycle events are not part of the Audit Trail. Those are found in the Alarm Center and Cluster Node Detail log views respectively.
+</Note>
+
+## Navigating the Audit Trail
+
+The Audit Trail interface is organized around two primary views: **Workflow** and **Stream**. Switch between them using the tabs at the top of the panel.
+
+### Workflow execution view
+
+The Workflow view lists workflow instance executions. Each row represents one execution of a workflow instance and includes:
+
+- The **workflow name** and the specific instance identifier
+- The **cluster node** where the execution ran
+- The **start time** and **end time** (or current duration if still running)
+- The **outcome** — success, failure, or in-progress
+- Any **error details** for failed executions
+
+Use this view to answer questions such as:
+- Did this workflow run during a specific time window?
+- How many instances of this workflow failed in the last hour?
+- What was the error message for the failing execution at 14:32?
+
+### Stream events view
+
+The Stream view shows the event-level record of data flowing through streams. Each entry corresponds to a processing milestone — data arriving at a source, being accepted into a workflow, passing through processing stages, or being written to a sink.
+
+Use this view to trace a specific data item through the system:
+- When did the item arrive?
+- Which workflow processed it?
+- Was it written to the expected sink?
+- Were there any errors during processing?
+
+## Filtering and searching
+
+<AccordionGroup>
+  <Accordion title="Filtering by time range">
+    Use the time range selector at the top of the Audit Trail to focus on a specific window. You can select predefined ranges (last hour, last 24 hours, last 7 days) or define a custom start and end timestamp. Narrowing the time range is the most effective way to reduce the result set when investigating a specific incident.
+  </Accordion>
+  <Accordion title="Filtering by workflow name">
+    Use the workflow name filter to restrict results to a specific workflow. This is useful when a cluster runs many workflows and you only want to see the execution history for one of them.
+  </Accordion>
+  <Accordion title="Filtering by outcome">
+    Filter the workflow execution list by outcome to show only failed executions, only successful ones, or only those currently in progress. The failure filter is the most commonly used — it surfaces all executions that ended in an error, which you can then inspect for error details.
+  </Accordion>
+  <Accordion title="Filtering by node">
+    When investigating a problem isolated to a specific cluster node, filter by node to see only the executions and stream events that occurred on that node.
+  </Accordion>
+</AccordionGroup>
+
+## Common investigation patterns
+
+### Finding failed workflow executions
+
+<Steps>
+  <Step title="Open the Workflow view">
+    Navigate to **Operations → Audit Trail** and select the **Workflow** tab.
+  </Step>
+  <Step title="Filter by outcome">
+    Apply the failure filter to show only executions that ended in an error state.
+  </Step>
+  <Step title="Narrow the time range">
+    Set the time range to the window when you expect the failures occurred, or when an alarm was triggered.
+  </Step>
+  <Step title="Inspect the error details">
+    Click a failed execution row to expand its details. The error message and stack trace (where available) identify the processor or asset that caused the failure.
+  </Step>
+  <Step title="Correlate with Engine State">
+    If the workflow is still running and in an error state, switch to **Engine State → Workflows** to see its current condition and confirm whether it has recovered.
+  </Step>
+</Steps>
+
+### Tracing a specific data item
+
+<Steps>
+  <Step title="Open the Stream events view">
+    Navigate to **Operations → Audit Trail** and select the **Stream** tab.
+  </Step>
+  <Step title="Apply relevant filters">
+    Filter by time range and, if known, by the source name or workflow that should have processed the item.
+  </Step>
+  <Step title="Locate the arrival event">
+    Find the stream event corresponding to the item's arrival at the source. The entry shows which workflow picked it up and when.
+  </Step>
+  <Step title="Follow the processing chain">
+    Trace subsequent events for the same item through processing milestones to the sink delivery event — or identify where the chain stops if the item was not delivered.
+  </Step>
+</Steps>
+
+### Post-incident review
+
+After an operational incident — a cluster restart, a deployment change, or an alarm — the Audit Trail provides the timeline needed for a root cause analysis:
+
+1. Set the time range to bracket the incident window
+2. Look at workflow execution outcomes to identify which workflows failed and when
+3. Check stream events to confirm whether data was lost, reprocessed, or stalled during the incident
+4. Cross-reference with the Alarm Center history and node logs for the full picture
+
+## Relationship to other Operations views
+
+The Audit Trail complements rather than replaces the other Operations tools. Understanding when to use each helps you navigate efficiently:
+
+| Tool | Use when you want to know |
+|------|--------------------------|
+| **Audit Trail** | What happened historically — past executions, past stream events, outcome records |
+| **Alarm Center** | What is wrong right now — active alerts requiring immediate action |
+| **Engine State** | What is running right now — live asset status, current throughput, real-time errors |
+| **Cluster Node Detail** | Low-level node logs — infrastructure events, raw log output from a specific node |
+
+<Tip>
+  A good investigation pattern starts in the Audit Trail to establish what happened and when, then moves to Engine State to check current condition, and ends at Cluster Node Detail for the raw log evidence.
+</Tip>
+
+## See also
+
+<CardGroup cols={2}>
+  <Card title="Cluster management" icon="server" href="/operations/cluster">
+    Alarm Center and node logs for infrastructure-level events.
+  </Card>
+  <Card title="Engine state" icon="gauge-high" href="/operations/engine-state">
+    Live runtime status of running workflows, sources, and sinks.
+  </Card>
+  <Card title="Operations overview" icon="circle-info" href="/operations/overview">
+    How the three Operations sections relate to each other.
+  </Card>
+  <Card title="Assets overview" icon="puzzle-piece" href="/assets/overview">
+    Design the workflows whose executions appear in the Audit Trail.
+  </Card>
+</CardGroup>

@@ -1,0 +1,111 @@
+---
+title: "Core Concepts: Projects, Assets, Workflows & Deployment"
+description: "The six concepts that cover 90% of layline.io: Projects, Assets, Workflows, Data Formats, Deployment, and how they connect into a running pipeline."
+---
+
+Before building your first workflow, it helps to understand the mental model behind layline.io. Six concepts cover the vast majority of what the platform does. Each one builds on the previous, ending with how data moves from design to live execution on a Reactive Cluster.
+
+## 1. Projects
+
+A **Project** is the top-level container for everything you build in layline.io. It holds all configured Workflow Assets, Workflows, Deployment Assets, and any other project-specific configurations.
+
+You create and manage Projects in the **Configuration Center**. When you are ready to run, you deploy a Project — or a selection of its Workflows — to a **Reactive Cluster**.
+
+## 2. Assets
+
+**Assets** are the reusable building blocks of layline.io. An Asset captures a specific piece of configuration — a connection, a data format, a processing step — independently of any particular Workflow.
+
+Key things to know about Assets:
+
+- **Assets are independent of Workflows.** Workflows reference Assets; they do not contain them. This means one Asset can be used in multiple Workflows — for example, two Workflows can share a single configured Output Processor Asset if they write to the same destination.
+- **Assets support inheritance.** You can derive a child Asset from a parent Asset. Both must share the same Asset Class and Type. Children inherit all parent settings, and individual parameters can be overridden at the child level. This makes it easy to build portfolios of reusable, slightly varied configurations without duplication.
+- **Assets depend on other Assets.** Many Asset types require other Assets to function. An Input Processor Asset, for example, requires both a Format Asset (to understand the data structure) and a Source Asset (to know where to read from). Understanding these dependencies is key to building correct configurations.
+
+### Asset classes and types
+
+Assets are organized into **Asset Classes**. Each class represents a category of functionality. Within each class, there are one or more **Asset Types** representing specific implementations.
+
+| Asset class | Role |
+|---|---|
+| **Workflows** | Workflows are themselves an Asset Class |
+| **Formats** | Define data structure |
+| **Connections** | Connectivity to external systems |
+| **Services** | Shared service definitions |
+| **Sources** | Read data in |
+| **Sinks** | Write data out |
+| **Input Processors** | Process data at workflow entry |
+| **Output Processors** | Process data at workflow exit |
+| **Flow Processors** | Transform, route, enrich, filter in between |
+| **Resources** | Resource Asset definitions |
+| **Extensions** | Custom extensions |
+
+Each class provides one or more specific Asset Types. For example, the **Format** class includes: ASN.1, Data Dictionary, Generic, HTTP, and XML.
+
+## 3. Workflows
+
+A **Workflow** is the core unit of execution in layline.io. It defines how data flows from a single input through a series of processing steps to one or more outputs.
+
+A Workflow is comprised of **one Input Processor**, any number of **Flow Processors**, and one or more **Output Processors** — each of which is an instance of a configured Asset.
+
+```mermaid
+flowchart LR
+    A[Input Processor] --> B[Flow Processor]
+    B --> C[Flow Processor]
+    C --> D[Output Processor A]
+    C --> E[Output Processor B]
+```
+
+<Note>
+  Each Workflow has exactly **one Input Processor**. It is the driving force of the Workflow — it reads from its source and pushes data into the processing graph. The Input Processor may read from additional sources (such as databases or REST interfaces) during processing, but there is only one driver per Workflow.
+</Note>
+
+A Project can contain multiple Workflows.
+
+## 4. Data formats
+
+layline.io needs to understand your data structure to process it. You define data structure using **Format Assets**.
+
+Unlike other platforms that require you to map external data to an internal format and back, layline.io builds a **combined data dictionary** from all configured Format Assets, reflecting the superset of all formats in your Project. Data flows through the system using this unified dictionary — no intermediate mapping step required.
+
+Common supported format types include ASN.1, Data Dictionary, Generic, HTTP, and XML.
+
+## 5. Deployment
+
+Designing a Workflow in the Configuration Center does not run it. You must **deploy** it to a **Reactive Cluster**.
+
+- A **Deployment** defines which Workflows, Environment Assets, and Secret Assets shall be sent to a Reactive Cluster.
+- A **Reactive Cluster** is one or more Reactive Engines. When a cluster contains only one Reactive Engine it is often called "one Reactive Engine" — but technically it is still a Reactive Cluster, just with one node and no failover.
+- Deploying means sending a Deployment Configuration to one Reactive Engine, which then automatically propagates it to every other cluster member.
+
+## Putting it all together
+
+Here is how all the pieces connect from design to live execution:
+
+```mermaid
+graph TD
+    P[Project]
+    P -->|contains all Asset Classes| A[Assets\nFormats · Connections · Services\nSources · Sinks · Input Processors\nFlow Processors · Output Processors\nResources · Extensions · ...]
+    P --> W[Workflows]
+    A -->|used by| W
+    W -->|one or more, plus\nEnvironment & Secret Assets| D[Deployment]
+    D -->|deployed to| RC[Reactive Cluster\nOne or more Reactive Engines]
+```
+
+You start by creating a **Project** in the Configuration Center. Within the Project you define **Assets** across all Asset Classes. Because Assets are independent of Workflows, you can define and reuse them freely across multiple Workflows in the same Project, or use Asset inheritance to create variants without duplication.
+
+Assets are not isolated — they depend on each other. An Input Processor requires both a Format Asset and a Source Asset to function. Building a working configuration means wiring up these dependencies correctly.
+
+Once your Assets are in place, you assemble one or more **Workflows** by connecting a single Input Processor, any number of Flow Processors, and one or more Output Processor instances. The Workflow defines the data path: how data enters, how it is transformed and routed, and where it goes.
+
+When the Project is ready, you create a **Deployment** — a configuration that specifies which Workflows, Environment Assets, and Secret Assets to send to a Reactive Cluster. Deploying sends this configuration to one Reactive Engine, which propagates it to all cluster members. The cluster then executes your Workflows continuously.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Install layline.io" icon="download" href="/quickstart/install-local">
+    Get it running on your machine.
+  </Card>
+  <Card title="Build your first workflow" icon="play" href="/quickstart/first-workflow">
+    Walk through a complete end-to-end example.
+  </Card>
+</CardGroup>

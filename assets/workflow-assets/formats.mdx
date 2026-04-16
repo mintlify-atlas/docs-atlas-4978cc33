@@ -1,0 +1,119 @@
+---
+title: "Format Assets: Define Data Structure for Processing"
+description: "Format assets describe data structure in layline.io. Five types — ASN.1, Data Dictionary, Generic, HTTP, XML — handle every parsing and serialization need."
+---
+
+Format assets describe the structure of your data. When a workflow reads a message, a Format asset tells the runtime how to parse the raw bytes or text into a typed, navigable message object. When a workflow writes output, the same Format drives serialization back to the wire format. Defining Formats separately from processors and connectors means you can reuse the same data structure definition across multiple workflows, format versions, and integration points.
+
+layline.io compiles all Format assets at deployment time into a single global **Data Dictionary tree**, where each format occupies its own uniquely named namespace. Once compiled, every processor in every workflow can address any field in any format using dot-notation paths such as `MyFormat.Header.RecordType`.
+
+<Info>
+  Format names must be unique across your project — they become the top-level namespace in the compiled Data Dictionary. Duplicate namespace names cause the system to merge both trees, which can produce runtime errors if field names collide.
+</Info>
+
+## Available format types
+
+<AccordionGroup>
+  <Accordion title="Generic Format — CSV, fixed-width, and custom delimited text">
+    The Generic Format uses a **grammar language** to describe arbitrary structured text formats. This makes it the most flexible format type — you can define delimiters, record types, header/detail/trailer structures, fixed-width field offsets, and complex multi-line records.
+
+    **Typical use cases:**
+    - Delimited files (CSV, TSV, pipe-delimited)
+    - Fixed-width flat files (mainframe exports, COBOL-origin records)
+    - Multi-record-type files with Header, Detail, and Trailer rows
+    - Any custom text format that doesn't map to a standard XML or ASN.1 schema
+
+    The grammar editor in the Configuration Center includes a built-in test panel where you can paste real data and validate parse results before deployment.
+
+    **Key capabilities:**
+    - Define record structure, field names, and data types in a grammar language
+    - Test grammar against live sample data inside the UI
+    - Assign a unique namespace so fields are addressable as `Namespace.RecordType.FieldName` in processors and scripts
+    - Reference the format from Input and Output Processors to parse/serialize data automatically
+  </Accordion>
+
+  <Accordion title="Data Dictionary Format — structured internal message types">
+    The Data Dictionary Format lets you create structured internal data types through a UI-driven editor rather than a grammar language. Where other formats describe *external* wire formats, the Data Dictionary is primarily for *internal* message structures — for enriching messages with derived data or creating new typed messages within a workflow.
+
+    **Typical use cases:**
+    - Augmenting a message as it travels through a workflow — adding computed fields that downstream processors need to read
+    - Creating new typed messages in a JavaScript or Python processor (e.g., building a `Vehicle.Boat` message from component fields and emitting it to a Kafka sink in JSON)
+    - Defining enumerations, sequences, and choices that are shared across multiple formats via format dependencies
+    - Round-tripping structured data through Kafka in JSON with encoding rules that map JSON fields back to typed Data Dictionary elements
+
+    **Supported element types:**
+    - **Namespace** — groups related types under a unique namespace
+    - **Sequence** — an ordered set of named members (like a struct or object)
+    - **Array** — a collection of elements of a specific type
+    - **Choice** — a union type where exactly one of several members is present
+    - **Enumeration** — a set of named integer constants
+
+    The Data Dictionary also supports **JSON encoding rules** — you can configure path-based conditions that map incoming JSON data to specific Data Dictionary types, enabling structured parsing when reading JSON-encoded data back from stores like Kafka.
+
+    <Warning>
+      If you reference element types from other formats in your Data Dictionary, you must declare those formats as **Format Dependencies** in the Data Dictionary asset configuration. Missing dependencies produce runtime errors.
+    </Warning>
+  </Accordion>
+
+  <Accordion title="ASN.1 Format — binary encoding for telecom and cryptography">
+    ASN.1 (Abstract Syntax Notation One) is an international standard for describing data structures in a format-independent way. It is the encoding used in X.509 certificates, LDAP, SNMP, and most telecommunications protocols (3GPP, CAMEL, MAP, CAP, GSM TAP).
+
+    **Typical use cases:**
+    - Telecom CDR (Call Detail Record) processing from network elements
+    - Parsing X.509 certificate chains or PKCS structures
+    - Processing BER/DER encoded banking or financial protocols
+    - Integrating with legacy enterprise systems that use ASN.1 encoded messages
+
+    The ASN.1 Format asset accepts a custom ASN.1 schema and compiles it into the global Data Dictionary, making the resulting types addressable in JavaScript and Python processors just like any other format.
+  </Accordion>
+
+  <Accordion title="HTTP Format — request and response message parsing">
+    The HTTP Format is purpose-built for parsing and generating HTTP request/response messages. It handles the structural concerns specific to HTTP: method, path, query parameters, headers, and body content.
+
+    **Typical use cases:**
+    - Parsing HTTP payloads received through a Source HTTP asset or Input Message processor
+    - Defining REST API responses emitted by a workflow that acts as an HTTP server
+    - Handling webhook payloads where body parsing and header inspection are both needed
+    - Request-response workflows where the output must conform to a specific HTTP response structure
+
+    The configuration interface for HTTP Format differs from text-based formats — instead of a grammar, you define request/response shapes with their associated field sets.
+  </Accordion>
+
+  <Accordion title="XML Format — document parsing with schema validation">
+    The XML Format handles structured XML documents, including namespace-aware parsing, XSD schema validation, and complex hierarchical structures common in SOAP messages, EDI-over-XML, and configuration file processing.
+
+    **Typical use cases:**
+    - SOAP web service request and response parsing
+    - XML-based EDI messages (EDIFACT in XML, UBL, etc.)
+    - Configuration files or reference data stored in XML
+    - Any XML-based API payload where field access via structured paths is needed
+
+    **Key capabilities:**
+    - XSD schema validation at parse time
+    - Namespace-aware element resolution
+    - Support for XPath-style field navigation in downstream processors
+    - Custom parsing rules for non-standard or legacy XML dialects
+  </Accordion>
+</AccordionGroup>
+
+## How formats are compiled and referenced
+
+When you deploy a project, layline.io compiles all Format assets into a unified Data Dictionary. Each format occupies a namespace branch in the tree. In JavaScript and Python processors, you navigate this tree using the `dataDictionary` API:
+
+```javascript
+// Check message type and access a field from a Generic Format namespace
+if (message.typeName === 'MyCSVFormat.Detail') {
+  const amount = message.data.MyCSVFormat.Detail.Amount;
+}
+
+// Create a new message based on a Data Dictionary type
+const out = dataDictionary.createMessage(dataDictionary.type.InternalTypes.OrderRecord);
+out.data.InternalTypes.OrderRecord.OrderId = message.data.Source.Header.Id;
+stream.emit(out, OUTPUT_PORT);
+```
+
+In the Mapping processor, source and target fields are selected from the same compiled Data Dictionary tree using the visual field browser.
+
+<Tip>
+  Start with the **Generic Format** if your data is CSV, fixed-width, or any delimited text file. Use the **Data Dictionary Format** when you need to define internal message structures or enrich messages with derived fields during workflow processing.
+</Tip>

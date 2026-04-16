@@ -1,0 +1,91 @@
+---
+title: "Source Assets: Connect Data Inputs to Workflows"
+description: "Source assets are reusable data origins in layline.io — Kafka, S3, FTP, HTTP, SQS, TCP, OneDrive, and more. Configure once and reference from any workflow."
+---
+
+Source assets define where data comes from. Unlike Input Processors — which are the entry points directly inside a workflow — Source assets are **reusable origin definitions** that sit outside any single workflow. You configure the connection parameters, authentication, and polling behavior once in a Source asset, then reference it from one or more Input Processor assets. This separates infrastructure configuration from processing logic and makes it easy to change a source endpoint without editing every workflow that uses it.
+
+Sources cover files on local and networked file systems, object storage buckets, message queues, streaming platforms, HTTP endpoints, email inboxes, and raw TCP/UDP sockets.
+
+<Note>
+  Every Source asset requires a corresponding **Connection** asset that supplies credentials and endpoint details. For example, a Source S3 asset requires an AWS Connection, and a Source Kafka asset requires a Kafka Connection.
+</Note>
+
+## Available source types
+
+<CardGroup cols={2}>
+  <Card title="Source Kafka" icon="layer-group">
+    Consume messages from Apache Kafka topics using configurable consumer groups and offset management. Supports SASL/SSL authentication, exclusive partition access, and additional Confluent Kafka consumer properties. Requires a **Kafka Connection**.
+  </Card>
+  <Card title="Source S3" icon="aws">
+    Monitor AWS S3 buckets (and S3-compatible storage like Google Cloud Storage and IONOS) for new objects. Supports bucket and prefix selection, path-style access, and recursive sub-folder traversal. Requires an **AWS Connection**.
+  </Card>
+  <Card title="Source File System" icon="folder-open">
+    Watch local or mounted directories for new files. Use for hot-folder integration, processing files written by other systems, or any scenario where data arrives as files on a local or NFS-mounted path. Supports file patterns and recursive watching.
+  </Card>
+  <Card title="Source FTP" icon="ftp">
+    Monitor FTP or SFTP server directories for new files. Suitable for partner file exchanges and legacy system integration. Supports passive and active FTP modes and SSH key authentication for SFTP. Requires an **FTP Connection**.
+  </Card>
+  <Card title="Source NFS" icon="hard-drive">
+    Monitor Network File System directories for incoming files. Use in Unix/Linux environments where source data lands on NFS shares. Requires an **NFS Connection**.
+  </Card>
+  <Card title="Source SMB" icon="windows">
+    Watch SMB/CIFS network shares for new files. Use when source systems write to Windows-based file servers or Samba shares. Requires an **SMB Connection**.
+  </Card>
+  <Card title="Source Google Cloud Storage" icon="google">
+    Monitor GCS buckets for new objects. Supports both event-based and polling modes for cloud-native file processing pipelines. Requires a **Google Cloud Connection**.
+  </Card>
+  <Card title="Source SQS" icon="aws">
+    Poll AWS SQS queues for messages. Use for reliable message consumption from AWS-based producers or serverless event sources. Requires an **AWS Connection**.
+  </Card>
+  <Card title="Source HTTP" icon="globe">
+    Create HTTP endpoints that receive data from external systems via POST or other HTTP methods. Use for webhook receivers, REST API inputs, and any scenario where external systems push data. Supports authentication and request validation.
+  </Card>
+  <Card title="Source Email" icon="envelope">
+    Poll IMAP or POP3 email inboxes for incoming messages. Use for email-based workflows, attachment processing, or triggering flows based on received emails. Requires an **Email Connection**.
+  </Card>
+  <Card title="Source OneDrive" icon="microsoft">
+    Poll Microsoft OneDrive folders for new files. Use for Microsoft 365 integration and user-uploaded content workflows. Requires an **MS Graph Connection**.
+  </Card>
+  <Card title="Source SharePoint" icon="microsoft">
+    Monitor SharePoint Online document libraries for new or updated documents. Integrates with Microsoft 365 document management. Requires an **MS Graph Connection**.
+  </Card>
+  <Card title="Source TCP" icon="network-wired">
+    Listen on a TCP port for incoming connections and data streams. Use for raw TCP protocols, custom binary protocols, or high-performance streaming scenarios. Supports configurable framing and delimiters.
+  </Card>
+  <Card title="Source UDP" icon="wifi">
+    Listen for UDP datagrams on a configured port. Use for lightweight, high-throughput ingestion of metrics, logs, or telemetry where delivery guarantees are not required. Supports multicast.
+  </Card>
+  <Card title="Source Timer" icon="clock">
+    Trigger workflows on a schedule using cron expressions or fixed intervals. Use for periodic data exports, cron jobs, or time-based workflow initiation.
+  </Card>
+  <Card title="Source Message" icon="comments">
+    Receive messages from JMS, AMQP, or custom message broker queues. Supports transactions and configurable acknowledgment modes for reliable message consumption.
+  </Card>
+  <Card title="Source Service" icon="bolt">
+    Trigger workflows via programmatic API calls. Use for service-oriented architectures where workflows need to be invoked on demand from external systems.
+  </Card>
+  <Card title="Source Virtual File System" icon="database">
+    Read from virtual or in-memory file systems. Use during development, for testing pipelines without external storage, or when source data is generated programmatically.
+  </Card>
+  <Card title="Source WebDAV" icon="cloud">
+    Monitor WebDAV-enabled directories for new files. Compatible with Nextcloud, ownCloud, and SharePoint WebDAV access. Requires a **WebDAV Connection**.
+  </Card>
+</CardGroup>
+
+## Sources vs. Input Processors
+
+It is worth understanding the distinction between Sources and Input Processors:
+
+| | Source | Input Processor |
+|---|---|---|
+| **Location** | Defined outside any workflow | Defined inside a workflow |
+| **Reusability** | Referenced by many Input Processors | Used once per workflow |
+| **Responsibility** | Connectivity and polling configuration | Orchestrating data flow into the workflow |
+| **Example** | Source Kafka — defines broker, topic, consumer group | Input Kafka — references a Source Kafka and starts the stream |
+
+Use Sources when the same origin is consumed by multiple workflows. If a single workflow is the only consumer, you can configure connectivity directly on the Input Processor.
+
+<Tip>
+  When you need to switch environments (e.g., from staging Kafka to production Kafka), update the Source asset's connection reference in one place — every workflow using that Source picks up the change automatically.
+</Tip>

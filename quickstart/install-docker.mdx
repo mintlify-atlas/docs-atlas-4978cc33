@@ -1,0 +1,164 @@
+---
+title: "Run layline.io with Docker"
+description: "Pull the official layline.io Docker image, start both the Configuration Server and Reactive Engine in one command, and explore the bundled sample projects."
+---
+
+The layline.io Docker image bundles both the Configuration Server and the Reactive Engine, along with pre-installed sample projects and example data. It is the fastest way to try layline.io without a full local installation. No installer is needed — a single `docker run` command starts everything.
+
+<Info>
+  Docker must be installed on your system before proceeding. If it is not, install it first from [docs.docker.com/get-docker](https://docs.docker.com/get-docker/).
+</Info>
+
+## Pull and start the container
+
+Run the following command to pull and start the layline.io sample image:
+
+```bash
+docker run -p 5841:5841 -p 5842:5842 docker.io/layline/layline-samples:<version>
+```
+
+Replace `<version>` with the current release version, for example `2.5.4`.
+
+**Port mapping:**
+
+| Internal port | External port | Component |
+|---|---|---|
+| `5841` | `5841` | Configuration Server (UI + REST) |
+| `5842` | `5842` | Reactive Engine (REST) |
+
+If either port is already in use on your host, change the external port number (the left side of the colon) to a free port.
+
+Once the image has been pulled and the container starts, you will see both the Reactive Engine and the Configuration Server initializing. When you see the following line, both components are ready:
+
+```text
+INFO  Layline - [LAY-11009] all system components are up and running
+```
+
+## Open the Configuration Center
+
+With the container running, open your browser and navigate to:
+
+```text
+http://localhost:5841
+```
+
+<Note>
+  On Windows, if `localhost` does not work, use the Docker container's IP address instead.
+</Note>
+
+You will see the login page. Sign in with the default credentials:
+
+- **Username:** `admin`
+- **Password:** `admin`
+
+After logging in you will land on the Configuration Center dashboard.
+
+## Verify the Reactive Engine is running
+
+<Steps>
+  <Step title="Navigate to Operations → Cluster">
+    In the left navigation of the Configuration Center, expand **Operations** and select **Cluster**.
+  </Step>
+  <Step title="Log in to the cluster">
+    When prompted, enter `admin` / `admin`.
+  </Step>
+  <Step title="Confirm node status">
+    All nodes should show status **Up** highlighted in green.
+  </Step>
+</Steps>
+
+<Warning>
+  **Windows only:** If the Docker container's IP address is not `192.168.100.199`, the pre-configured cluster address will not match and the Reactive Engine login will fail. To fix this:
+
+  1. Go to **Settings** in the Configuration Center.
+  2. Select `Docker-Cluster-Windows` in the left panel.
+  3. Update the IP address to match your Docker container's actual IP. Keep port `5842`.
+
+  Note: this setting does not persist when the container is stopped.
+</Warning>
+
+## Explore sample projects
+
+The Docker image includes pre-installed sample Projects. To open one:
+
+<Steps>
+  <Step title="Open the project browser">
+    In the Configuration Center, click **Project → Open**.
+  </Step>
+  <Step title="Select a sample project">
+    Choose any project from the list and open it.
+  </Step>
+</Steps>
+
+The image ships with two sample projects:
+
+- `sample-file-copy` — demonstrates reading from and writing to the file system
+- `sample-kafka` — demonstrates Kafka-based event processing
+
+Sample input data (CSV bank transaction files) is located at `/home/layline/sample-data/bank-transactions/` inside the container.
+
+## Container internals
+
+### Access a shell
+
+If you need to inspect the container or interact with its file system directly:
+
+```bash
+# Find the running container ID
+docker container ls
+
+# Open a bash shell inside it
+docker exec -it <container-id> /bin/bash
+```
+
+### Directory layout
+
+The container has two main directories:
+
+**`/opt/layline/`** — the layline.io installation:
+
+```text
+/opt/layline/
+├── bin/                        # Binaries (config-server, reactive-engine, layctl, ...)
+├── config/
+│   ├── config-server/
+│   │   └── application.conf    # Runtime config for Config Server
+│   └── reactive-engine/
+│       └── application.conf    # Runtime config for Reactive Engine
+├── jre/                        # Bundled Java runtime
+├── lib/                        # layline.io libraries
+└── samples/                    # Sample assets
+```
+
+**`/home/layline/`** — data and projects:
+
+```text
+/home/layline/
+├── layline-data/
+│   ├── in/                     # Input directory for sample file pipelines
+│   ├── out/                    # Processed output files
+│   ├── done/                   # Files moved here after successful processing
+│   └── error/                  # Files that caused processing errors
+├── layline-projects/           # Pre-installed sample projects
+│   ├── sample-file-copy/
+│   └── sample-kafka/
+└── sample-data/                # Example input files for sample projects
+    └── bank-transactions/
+        ├── 100-BT-Records.csv
+        └── 2-BT-Records.csv
+```
+
+<Note>
+  Container state is not persisted when the container is stopped. To keep project data across restarts, mount `/home/layline` to a volume on your host.
+</Note>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Build your first workflow" icon="play" href="/quickstart/first-workflow">
+    Create a working pipeline that reads, transforms, routes, and writes data.
+  </Card>
+  <Card title="Core concepts" icon="book-open" href="/quickstart/core-concepts">
+    Understand Projects, Assets, Workflows, and Deployment.
+  </Card>
+</CardGroup>

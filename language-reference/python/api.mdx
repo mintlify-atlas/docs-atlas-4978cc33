@@ -1,0 +1,590 @@
+---
+title: "Python API Reference for layline.io Processors"
+description: "Complete reference for built-in objects, lifecycle hooks, Message methods, Stream controls, and Processor utilities available in layline.io Python scripts."
+---
+
+Every Python script running inside a layline.io Python Asset has access to a set of built-in global objects — `message`, `stream`, `processor`, `dataDictionary`, `metrics`, `statusRegistry`, and `workflow` — that are automatically injected by the runtime. No import statements are needed. This page documents all of these objects and the classes that underpin them.
+
+## Global variables
+
+These variables are available in every Python script without import or instantiation.
+
+| Variable | Type | Description |
+|---|---|---|
+| `message` | `Message` | The current message being processed. Available inside `on_message()` and `on_pull_message()`. |
+| `stream` | `Stream` | The stream currently being processed. Available throughout all lifecycle hooks. |
+| `processor` | `Processor` | The current Python Processor instance. Use it to get output ports, arguments, and log messages. |
+| `dataDictionary` | `DataDictionary` | Access to all data dictionary types defined in the Project; use it to create new messages. |
+| `metrics` | `Metrics` | Expose custom numeric metrics for monitoring dashboards. |
+| `statusRegistry` | `StatusRegistry` | Look up status code definitions at runtime. |
+| `workflow` | `Workflow` | Access workflow-level metadata. |
+
+---
+
+## PythonProcessor — lifecycle hooks
+
+The hooks below are not methods of a class you instantiate; they are module-level functions that you define in your script. The runtime detects and calls them automatically.
+
+<AccordionGroup>
+  <Accordion title="on_init()">
+    Called once when the Project starts and the Python Processor is instantiated. Use it for one-time initialisation such as opening a service connection or reading arguments.
+
+    ```python
+    def on_init():
+        global OUTPUT_PORT
+        OUTPUT_PORT = processor.get_output_port('Output')
+    ```
+  </Accordion>
+
+  <Accordion title="on_stream_start()">
+    Called at the start of every new Stream. Reset per-stream counters and state variables here.
+
+    ```python
+    def on_stream_start():
+        global stream_id, file_name
+        stream_id = stream.get_id()
+        file_name = stream.get_name()
+    ```
+  </Accordion>
+
+  <Accordion title="on_pull_message()">
+    Called each time a downstream processor signals readiness for the next message, before that message is delivered. Implement this only when your script itself generates additional messages (such as synthetic header records).
+
+    ```python
+    def on_pull_message():
+        global headerWasGenerated
+        if not headerWasGenerated:
+            headerMessage = dataDictionary.createMessage(dataDictionary.type.Header)
+            headerMessage.data.PRODUCT = {
+                "RECORD_TYPE": "H",
+                "FILENAME": stream.getName()
+            }
+            stream.emit(headerMessage, OUTPUT_PORT)
+            headerWasGenerated = True
+    ```
+  </Accordion>
+
+  <Accordion title="on_message()">
+    The primary processing hook. Called for every message that arrives at the Python Processor. The current message is accessible via the global `message` variable.
+
+    ```python
+    OUTPUT_PORT = processor.getOutputPort('MyOutput')
+
+    def on_message():
+        if message.type_name == 'Header':
+            pass
+        elif message.typeName == 'Detail':
+            handle_detail(message)
+
+        stream.emit(message, OUTPUT_PORT)
+
+    def handle_detail(detail):
+        pass
+    ```
+  </Accordion>
+
+  <Accordion title="on_stream_end()">
+    Called when the current Stream ends. Emit summary or trailer records and perform per-stream cleanup here.
+
+    ```python
+    def on_stream_end():
+        if num_customer_data_not_found > 0:
+            stream.log_info(
+                f'{num_customer_data_not_found} customers could not be found in the database.'
+            )
+    ```
+  </Accordion>
+
+  <Accordion title="on_prepare_commit()">
+    Called before the final commit of a Stream. Perform last-chance validation or emit deferred output messages.
+
+    ```python
+    def on_prepare_commit():
+        write_all_reject_errors()
+    ```
+  </Accordion>
+
+  <Accordion title="on_commit()">
+    Called after the Stream is successfully committed. Use it for any post-commit cleanup.
+
+    ```python
+    def on_commit():
+        global connection
+        if connection:
+            connection.commit_transaction()
+            connection.close_connection()
+            connection = None
+    ```
+  </Accordion>
+
+  <Accordion title="on_rollback()">
+    Called when the system requests a rollback. Undo side-effects and release resources here.
+
+    ```python
+    def on_rollback():
+        global connection
+        if connection:
+            try:
+                connection.rollback_transaction()
+                connection.close_connection()
+            except Exception:
+                pass
+            finally:
+                connection = None
+    ```
+  </Accordion>
+
+  <Accordion title="on_prepare_retry()">
+    Called when the system is about to retry a Stream. Reset state to prepare for re-processing.
+
+    ```python
+    def on_prepare_retry():
+        global connection
+        if connection:
+            try:
+                connection.rollback_transaction()
+                connection.close_connection()
+            except Exception:
+                pass
+            finally:
+                connection = None
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Message
+
+Events flowing through a layline.io Workflow are instances of `Message`. The global `message` variable inside `on_message()` is one such instance.
+
+### Properties
+
+| Property | Type | Description |
+|---|---|---|
+| `data` | `object` | Nested object reflecting the data dictionary structure of the message. Access fields with dot notation: `message.data.IOT.DEVICE_ID`. |
+| `id` | `str` | Unique message identifier within the stream. Consecutive from "1"; clones get a dot-suffixed sub-ID (e.g. `"1.1"`). |
+| `typeName` | `str` | Name of the data dictionary type the message represents, e.g. `"Header"`, `"Detail"`, `"Trailer"`. |
+
+### Reading field values
+
+Use typed getter methods when you need strict type coercion. The `entity` parameter is a `DataDictionaryEntity` path obtained from `dataDictionary.type`.
+
+| Method | Returns | Description |
+|---|---|---|
+| `getBigInteger(entity)` | `int` | Arbitrary-precision integer. |
+| `getBoolean(entity)` | `bool` | Boolean field value. |
+| `getByte(entity)` | `int` | Byte value (0–255). |
+| `getByteString(entity)` | `bytes` | Raw byte sequence. |
+| `getCharacter(entity)` | `str` | Single Unicode character. |
+| `getCrc64(node)` | `str` | CRC-64 checksum of a message node. |
+| `getDate(entity)` | `LocalDate` | Date without time component. |
+| `getDateTime(entity)` | `DateTime` | Date and time with UTC offset. |
+| `getDecimal(entity)` | `Decimal` | Arbitrary-precision decimal. |
+| `getDouble(entity)` | `float` | Double-precision float. |
+| `getInt(entity)` | `int` | 32-bit integer. |
+| `getLong(entity)` | `int` | 64-bit integer. |
+| `getObject(entity)` | `Any` | Raw Python object. |
+| `getString(entity)` | `str` | String value. |
+
+```python
+timestamp = message.getDateTime(dataDictionary.type.Detail.CSV.TIMESTAMP)
+name      = message.getString(dataDictionary.type.Detail.CSV.LAST_NAME)
+```
+
+### Writing field values
+
+| Method | Description |
+|---|---|
+| `setBigInteger(entity, value)` | Sets an arbitrary-precision integer. |
+| `setBoolean(entity, value)` | Sets a boolean. |
+| `setByte(entity, value)` | Sets a byte (int 0–255 or single-char str). |
+| `setByteString(entity, value)` | Sets a bytes object. |
+| `setCharacter(entity, value)` | Sets a single character. |
+
+```python
+message.setString(dataDictionary.type.Detail.CSV.PROCESSED_FLAG, "Y")
+message.setBoolean(dataDictionary.type.Detail.CSV.IS_VALID, True)
+```
+
+### Status methods
+
+layline.io attaches structured `Status` objects to messages to represent warnings, errors, and other conditions.
+
+| Method | Returns | Description |
+|---|---|---|
+| `addStatus(severity, status, add_to_log=True)` | `None` | Attaches a Status to the message. |
+| `findStatus(value)` | `List[Status]` | Returns statuses matching a Vendor, Severity, or predicate function. |
+| `getStatus(index)` | `Status` | Returns the Status at the given index. |
+| `hasStatusAttached(severity)` | `bool` | True if any attached Status matches the given Severity. |
+| `numStatusAttached()` | `int` | Count of attached Status objects. |
+
+```python
+VENDOR = Status.getVendorByName('MyVendorLongName')
+
+# Attach an error status
+if measurement < 0:
+    message.addStatus(Severity.ERROR, Status.create(VENDOR, 'ILLEGAL_MEASUREMENT', measurement))
+
+# Check for errors before emitting
+if message.hasStatusAttached(Severity.ERROR):
+    stream.logWarning(f'Message {message.id} has errors; routing to error port.')
+    stream.emit(message, ERROR_PORT)
+else:
+    stream.emit(message, OUTPUT_PORT)
+
+# Filter statuses with a lambda
+high_priority = message.findStatus(lambda s: s.severity in [Severity.WARNING, Severity.ERROR])
+```
+
+### Other message methods
+
+| Method | Returns | Description |
+|---|---|---|
+| `clone()` | `Message` | Full deep copy. The clone gets a new sub-ID. |
+| `commit()` | `Message` | Acknowledges processing (deletes SQS message, commits Kafka offset). |
+| `exists(entity_declaration)` | `bool` | True if the given data dictionary structure exists in the message. |
+| `getMessageDigest(algorithm, to_lower_case, accessor_array)` | `str` | MD5 digest of full message or selected fields. |
+| `pack()` | `PackedMessage` | Packs the message into a memory-efficient format. Call `unpack()` on the result to restore. |
+
+```python
+# Clone a message and send to two output ports
+cloned = message.clone()
+stream.emit(message, PRIMARY_PORT)
+stream.emit(cloned, SECONDARY_PORT)
+
+# Compute MD5 over specific fields
+record_fields = [
+    dataDictionary.type.Detail.CSV.RECORD_TYPE,
+    dataDictionary.type.Detail.CSV.LAST_NAME,
+    dataDictionary.type.Detail.CSV.FIRST_NAME
+]
+digest = message.getMessageDigest("MD5", True, record_fields)
+```
+
+---
+
+## Stream
+
+The `stream` global provides access to the stream currently being processed and is the primary way to emit messages and log from within hooks.
+
+### Properties
+
+| Property | Type | Description |
+|---|---|---|
+| `id` | `str` | Unique v4 UUID for this stream. Same as `getId()`. |
+| `name` | `str` | Stream name — the filename for file-based sources, or the configured name for other sources. Same as `getName()`. |
+| `originalName` | `str` | Name including any configured prefix and suffix. Same as `getOriginalName()`. |
+| `path` | `str` | Path of the stream. Same as `getPath()`. |
+| `prefix` | `str` | Detected stream prefix. Same as `getPrefix()`. |
+| `suffix` | `str` | Detected stream suffix. Same as `getSuffix()`. |
+
+### Emitting messages
+
+```python
+OUTPUT_PORT = processor.getOutputPort('Output')
+
+# Emit a message to an output port
+stream.emit(message, OUTPUT_PORT)
+```
+
+<Warning>
+Once a message is emitted, its context is released. If you need to emit the same logical message to multiple ports, clone it first.
+</Warning>
+
+### Logging
+
+All log messages appear in the Audit Trail Stream Log in the layline.io UI.
+
+| Method | Description |
+|---|---|
+| `logInfo(msg)` | Logs at INFO severity. |
+| `logWarning(msg)` | Logs at WARNING severity. |
+| `logError(msg)` | Logs at ERROR severity. |
+| `logFatal(msg)` | Logs at FATAL severity. |
+
+```python
+stream.logInfo(f'Processing stream: {stream.name}')
+stream.logError(f'Unexpected record type: {message.typeName}')
+```
+
+### Stream control
+
+| Method | Signature | Description |
+|---|---|---|
+| `requestRetry` | `(reason: Status, ms: int = 60000)` | Request stream retry after `ms` milliseconds. |
+| `requestRollback` | `(status: Status)` | Request an immediate rollback with a descriptive Status. |
+
+```python
+# Retry after 30 seconds if a transient service error occurs
+stream.requestRetry(Status.create(VENDOR, 'DB_NOT_AVAILABLE'), 30000)
+
+# Roll back if a sequence number is unrecognized
+stream.requestRollback(
+    Status.create(VENDOR, 'SEQ_NUMBER_UNKNOWN', message.data.IOT.SEQ_NO)
+)
+```
+
+### Renaming stream outputs
+
+These methods let you control the file name and path that appears at the output sink for the current stream.
+
+| Method | Returns | Description |
+|---|---|---|
+| `setOutputName(name)` | `Stream` | Name for the normal output channel. |
+| `setOutputPath(path)` | `Stream` | Path for the normal output channel. |
+| `setDoneName(name)` | `Stream` | Name for the done path. |
+| `setDonePath(path)` | `Stream` | Path for the done path. |
+| `setErrorName(name)` | `Stream` | Name for the error path. |
+| `setErrorPath(path)` | `Stream` | Path for the error path. |
+| `setProcessorOutputName(processor_name, stream_name)` | `Stream` | Name for a specific downstream processor's output. |
+| `setProcessorOutputPath(processor_name, path)` | `Stream` | Path for a specific downstream processor's output. |
+
+Methods that return `Stream` can be chained:
+
+```python
+stream.setOutputName('processed_output').setOutputPath('/data/out/done')
+```
+
+### Reading stream metadata
+
+`getMetadata()` returns a `Message` whose `data` fields contain source-specific information.
+
+<Tabs>
+  <Tab title="File stream">
+    ```python
+    meta = stream.getMetadata()
+    file_size     = meta.data.Size
+    last_modified = meta.data.LastModified
+    folder_setup  = meta.data.FolderSetup
+    ```
+  </Tab>
+  <Tab title="Kafka stream">
+    ```python
+    meta      = stream.getMetadata()
+    group_id  = meta.data.GroupId
+    topic     = meta.data.Topic
+    partition = meta.data.Partition
+    ```
+  </Tab>
+  <Tab title="AWS SQS stream">
+    ```python
+    meta      = stream.getMetadata()
+    queue_url = meta.data.QueueUrl
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## Processor
+
+The `processor` global represents the current Python Processor instance in the Workflow.
+
+### Properties
+
+| Property | Type | Description |
+|---|---|---|
+| `name` | `str` | Name of the Processor as configured in the UI. Same as `getName()`. |
+| `arguments` | `dict` | JSON arguments configured in the Asset. Same as `getArguments()`. |
+
+### Methods
+
+#### `getOutputPort(port_name)`
+
+Returns an `OutputPort` instance for the named output port. Call this during initialization (global scope or `on_init`) and store the result in a module-level variable.
+
+```python
+OUTPUT_PORT = processor.getOutputPort('Output')
+```
+
+#### `getArguments()`
+
+Returns the JSON arguments dictionary configured in the Python Asset editor.
+
+```python
+def on_init():
+    args = processor.getArguments()
+    category_filter = args.get('categoryFilter')
+```
+
+#### `expandString(to_expand)`
+
+Expands all [macros](/language-reference/macros) in a string and returns the result.
+
+```python
+username = processor.expandString('The username is ${lay:USERNAME}.')
+```
+
+#### Logging
+
+| Method | Description |
+|---|---|
+| `logInfo(param)` | Logs an INFO message or Status. |
+| `logWarning(param)` | Logs a WARNING message or Status. |
+| `logError(param)` | Logs an ERROR message or Status. |
+| `logFatal(param)` | Logs a FATAL message or Status. |
+
+```python
+processor.logInfo('Processor initialized successfully.')
+processor.logError(f'Unhandled record type: {message.typeName}')
+```
+
+---
+
+## DataDictionary
+
+The `dataDictionary` global provides access to all data format structures compiled into the Project's data dictionary. Use it to navigate type paths and to create new messages.
+
+### `dataDictionary.type`
+
+A hierarchical namespace reflecting your Project's data format definitions. Navigate it with dot notation to reach a specific record type or field.
+
+```python
+# Navigate to a type
+detail_type = dataDictionary.type.MyFormat.Detail
+
+# Test whether a message matches a type
+MY_RECORD_TYPE = dataDictionary.type.MyFormat.Detail
+if message.exists(MY_RECORD_TYPE):
+    process_detail(message)
+```
+
+### `dataDictionary.createMessage(entity)`
+
+Creates a new `Message` instance from a data dictionary type path. Use this to produce synthetic messages (headers, trailers, aggregation results) for downstream processors.
+
+```python
+header_msg = dataDictionary.createMessage(dataDictionary.type.Header)
+header_msg.data.PRODUCT = {
+    "RECORD_TYPE": "H",
+    "FILENAME":    stream.getName()
+}
+stream.emit(header_msg, OUTPUT_PORT)
+```
+
+---
+
+## Status
+
+`Status` is used to attach structured error and informational codes to messages and stream control calls. Status codes and vendors are defined in a **Resource Status Definition Asset** in your Project.
+
+### Static methods
+
+#### `Status.create(vendor, status_code, *args)`
+
+Creates a new `Status` instance. Positional `*args` are substituted into `%1`, `%2`, … placeholders in the predefined status message.
+
+```python
+VENDOR = Status.getVendorByName('MyVendorLongName')
+
+# Status message defined as: "Field with name '%1' contains illegal value '%2'."
+status = Status.create(VENDOR, 'ILLEGAL_VALUE', 'LastName', 'Putin')
+# Expanded message: "Field with name 'LastName' contains illegal value 'Putin'."
+
+message.addStatus(Severity.ERROR, status)
+```
+
+#### `Status.getVendorByName(vendor_long_name)`
+
+Looks up a `Vendor` by its long name as defined in the Resource Status Definition Asset.
+
+```python
+VENDOR = Status.getVendorByName('MyVendorLongName')
+```
+
+#### `Status.getVendorById(id)` / `Status.getVendorByShortName(name)`
+
+Alternative lookups for a `Vendor` by numeric ID or short name.
+
+### Status properties
+
+| Property | Type | Description |
+|---|---|---|
+| `code` | `int` | Numeric code assigned to this Status. |
+| `message` | `str` | Raw message template (placeholders not expanded). |
+| `parameters` | `List[str]` | Parameters passed at creation time. |
+| `vendor` | `Vendor` | The Vendor this Status belongs to. |
+| `vendorId` | `int` | Numeric ID of the Vendor. |
+| `subStatus` | `List[Status]` | Sub-statuses attached to this Status. |
+
+---
+
+## Complete script example
+
+The following script from the `asset-flow-python` source filters inbound product records by category and maps matching records to a structured Header / Detail / Trailer output format.
+
+```python
+OUTPUT_PORT = processor.getOutputPort('Output-1')
+TOTAL_RECORDS = 0
+HEADER_EMITTED = False
+CATEGORY_FILTER = None
+
+
+def on_init():
+    global CATEGORY_FILTER
+    args = processor.getArguments()
+    CATEGORY_FILTER = args.get('categoryFilter') if args else None
+
+
+def on_stream_start():
+    global TOTAL_RECORDS, HEADER_EMITTED
+    stream.log_info("--- on_stream_start")
+    TOTAL_RECORDS = 0
+    HEADER_EMITTED = False
+
+
+def on_message():
+    global TOTAL_RECORDS, HEADER_EMITTED
+
+    category = message.data.get('Category')
+
+    if CATEGORY_FILTER and category != CATEGORY_FILTER:
+        return  # skip non-matching records
+
+    if not HEADER_EMITTED:
+        header_message = dataDictionary.createMessage(dataDictionary.type.Header)
+        header_message.data.PRODUCT = {
+            "RECORD_TYPE": "H",
+            "FILENAME": "Id;Code;Name;Category;Price;StockQuantity;Color;LaunchDate"
+        }
+        stream.emit(header_message, OUTPUT_PORT)
+        HEADER_EMITTED = True
+
+    detail_message = dataDictionary.createMessage(dataDictionary.type.Detail)
+    detail_message.data.PRODUCT = {
+        "RECORD_TYPE":    "D",
+        "ID":             message.data.get("Id"),
+        "CODE":           message.data.get("Code"),
+        "NAME":           message.data.get("Name"),
+        "CATEGORY":       message.data.get("Category"),
+        "PRICE":          message.data.get("Price"),
+        "STOCK_QUANTITY": message.data.get("StockQuantity"),
+        "COLOR":          message.data.get("Color"),
+        "LAUNCH_DATE":    message.data.get("LaunchDate")
+    }
+    stream.emit(detail_message, OUTPUT_PORT)
+    TOTAL_RECORDS += 1
+
+
+def on_stream_end():
+    stream.log_info("--- on_stream_end")
+    if TOTAL_RECORDS > 0:
+        trailer_message = dataDictionary.createMessage(dataDictionary.type.Trailer)
+        trailer_message.data.PRODUCT = {
+            "RECORD_TYPE":  "T",
+            "RECORD_COUNT": TOTAL_RECORDS
+        }
+        stream.emit(trailer_message, OUTPUT_PORT)
+```
+
+## See also
+
+<CardGroup cols={2}>
+  <Card title="Python introduction" icon="python" href="/language-reference/python/introduction">
+    Lifecycle hooks, error handling, and how to structure Python scripts.
+  </Card>
+  <Card title="Macros" icon="brackets-curly" href="/language-reference/macros">
+    Dynamic value substitution in Asset configuration fields and `expandString`.
+  </Card>
+</CardGroup>

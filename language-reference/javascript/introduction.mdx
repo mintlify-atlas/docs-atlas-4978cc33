@@ -1,0 +1,273 @@
+---
+title: "JavaScript in layline.io: Flow Processor Scripting"
+description: "Learn how the JavaScript Asset works in layline.io: lifecycle hooks, script imports, error handling, and best practices for event-processing logic."
+---
+
+The JavaScript Asset is the primary extension point for custom business logic in layline.io Workflows. When built-in Assets are not sufficient for a given transformation, enrichment, filtering, or routing task, you attach a JavaScript Asset to your Workflow and supply a script that runs for every event passing through it. layline.io embeds GraalVM (using the Context API) to execute scripts, which means you work with a standards-compliant ECMAScript engine.
+
+## What the JavaScript Asset is for
+
+The JavaScript Asset fits naturally into any point in a Workflow where you need logic that goes beyond static configuration. Common uses include:
+
+- **Data transformation** — convert message fields from one format to another
+- **Enrichment** — call out to a database or HTTP service and attach the result to the message
+- **Filtering** — drop messages that do not satisfy a condition
+- **Routing** — decide which output port a message is forwarded to based on its content
+- **Statistics and metrics** — accumulate counters over a stream and emit summary records
+
+You are not required to use JavaScript; many pipelines run entirely with the provided out-of-the-box Assets. But an in-line scripting processor can handle cases that would otherwise require chaining several specialised Assets together.
+
+<Note>
+layline.io uses GraalVM to execute JavaScript via the Context API. This is a fully ECMAScript-compliant engine. Some advanced module features may have limitations — see the [GraalVM JavaScript Compatibility](https://github.com/oracle/graaljs/blob/master/docs/user/JavaScriptCompatibility.md) page for the exact scope.
+</Note>
+
+## Lifecycle hooks
+
+Scripts within a JavaScript Asset are not called once and discarded. They run continuously as part of a long-lived Reactive Cluster deployment, which means every script participates in a well-defined lifecycle. layline.io calls *hooks* — exported functions with reserved names — at each stage. You implement only the hooks you need.
+
+The diagram below shows the full sequence for a single stream:
+
+```mermaid
+sequenceDiagram
+    participant Send as Sending Processor
+    participant JS as JavaScript Processor
+    participant Receive as Receiving Processor
+
+    JS->>+JS: 1. Initialize (global scope)
+    JS->>JS: 2. onInit()
+    loop Per Stream
+    JS->>JS: 3. onStreamStart()
+    loop Per Event
+        Send->>JS: send message
+            JS->>JS: 4a. onPullMessage()
+            JS->>+JS: 4b. onMessage()
+        JS->>+Receive: emit message
+    end
+    JS->>JS: 5. onStreamEnd()
+    end
+    alt SUCCESS
+        JS->>JS: 6a. onPrepareCommit()
+        JS->>JS: 6b. onCommit()
+    else FAILURE
+        JS->>JS: 7. onRollback()
+    end
+    JS->>JS: 8. onPrepareRetry()
+```
+
+<Steps>
+  <Step title="Global initialization">
+    Code at the top level of your script (outside any function) runs once when the processor first starts. Use this to declare constants and variables that span multiple streams.
+
+    ```javascript
+    const OUTPUT_PORT = processor.getOutputPort('MyOutput');
+    let connection = null;
+    ```
+  </Step>
+
+  <Step title="onInit()">
+    Called once immediately after global initialization. Use it for setup tasks that need the layline.io API to be ready, such as opening a service connection.
+
+    ```javascript
+    export function onInit() {
+        connection = services.MyDBService.openConnection();
+    }
+    ```
+  </Step>
+
+  <Step title="onStreamStart()">
+    Called at the start of every new stream. Use it to reset per-stream state, capture the stream name, or perform any stream-scoped setup.
+
+    ```javascript
+    let filename;
+
+    export function onStreamStart() {
+        filename = stream.getName();
+    }
+    ```
+  </Step>
+
+  <Step title="onPullMessage() and onMessage()">
+    `onMessage` is the central hook. It fires every time an upstream processor delivers a message to this JavaScript Asset.
+
+    ```javascript
+    const OUTPUT_PORT = processor.getOutputPort('MyOutput');
+
+    export function onMessage() {
+        if (message.typeName === 'Header') {
+            // pass through unchanged
+        } else if (message.typeName === 'Detail') {
+            handleDetail();
+        } else if (message.typeName === 'Trailer') {
+            // finalize trailer
+        }
+
+        stream.emit(message, OUTPUT_PORT);
+    }
+
+    function handleDetail() {
+        // custom transformation logic
+    }
+    ```
+
+    `onPullMessage` is used in the less common case where your processor *generates* additional messages and needs to pace them against the downstream consumer's readiness. Most scripts only need `onMessage`.
+
+    ```javascript
+    export function onPullMessage() {
+        if (streamComplete) {
+            const nextMessage = queue.ReadMessage();
+            if (nextMessage) {
+                stream.emit(nextMessage, OUTPUT_PORT);
+            }
+        }
+    }
+    ```
+  </Step>
+
+  <Step title="onStreamEnd()">
+    Called when the stream finishes. Use it to emit summary records (trailers), flush accumulators, or log statistics.
+
+    ```javascript
+    export function onStreamEnd() {
+        if (numCustomerDataNotFound > 0) {
+            stream.logInfo(numCustomerDataNotFound + ' customers could not be found in the database.');
+        }
+    }
+    ```
+  </Step>
+
+  <Step title="onPrepareCommit() and onCommit()">
+    layline.io is transactional. Before a stream is committed, `onPrepareCommit` lets you make final preparations (including emitting messages). `onCommit` fires when the commit is confirmed.
+
+    ```javascript
+    export function onPrepareCommit() {
+        writeAllRejectErrors();
+    }
+
+    export function onCommit() {
+        if (connection) {
+            connection.commitTransaction();
+            connection.closeConnection();
+            connection = null;
+        }
+    }
+    ```
+  </Step>
+
+  <Step title="onRollback()">
+    If a stream must be rolled back, `onRollback` lets you undo any side effects such as database writes.
+
+    ```javascript
+    export function onRollback() {
+        if (connection) {
+            try {
+                connection.rollbackTransaction();
+                connection.closeConnection();
+            } catch (err) {
+                // absorb cleanup errors
+            } finally {
+                connection = null;
+            }
+        }
+    }
+    ```
+  </Step>
+
+  <Step title="onPrepareRetry()">
+    Called when a stream is about to be retried — either because an Asset is configured for automatic retry, or because your script called `stream.requestRetry()`.
+
+    ```javascript
+    export function onPrepareRetry() {
+        if (connection) {
+            try {
+                connection.rollbackTransaction();
+                connection.closeConnection();
+            } catch (err) {
+            } finally {
+                connection = null;
+            }
+        }
+    }
+    ```
+  </Step>
+</Steps>
+
+## Referencing and reusing scripts
+
+Scripts are defined in the **Sources** tab of your Project and then assigned to a JavaScript Asset. When you need the same helper logic across multiple Assets, you can place it in a shared file and import from it.
+
+```javascript
+// Import a single function from a sibling file
+import { getUtcTimeOffset } from './utils.js';
+
+// Import multiple exports
+import { getUtcTimeOffset, formatDate, parseAmount } from './utils.js';
+
+// Import with an alias
+import { getUtcTimeOffset as getUtc } from './utils.js';
+
+// Import all exports under a namespace
+import * as utils from '../utils.js';
+
+// Use an absolute project path
+import { getUtcTimeOffset } from '/src/main/javascript/utils.js';
+
+// Using the imported function
+const offset = getUtcTimeOffset(dateA, dateB);
+const aliased = getUtc(dateA, dateB);
+const namespaced = utils.getUtcTimeOffset(dateA, dateB);
+```
+
+<Warning>
+layline.io validates all import paths at deployment time. If a referenced script cannot be found, the deployment will fail with an error indicating the missing path. Fix the path before redeploying.
+</Warning>
+
+## Error handling
+
+JavaScript is interpreted at runtime, so there are two categories of errors to be aware of.
+
+**Runtime errors** (syntax and type errors) surface when the Workflow starts. The Workflow will refuse to activate, and the error message is shown in the UI.
+
+**Thrown errors** are errors you raise deliberately or that bubble up from a `try/catch` block:
+
+```javascript
+export function onMessage() {
+    try {
+        const insertResult = connection.MyInsert({
+            DeviceID: message.data.IOT.DEVICE_ID,
+            Measurement: message.data.IOT.MEASUREMENT,
+            Timestamp: message.data.IOT.TIMESTAMP
+        });
+    } catch (error) {
+        closeConnection();
+        throw error; // re-throw to let layline.io handle it
+    } finally {
+        connection = null;
+    }
+}
+```
+
+Any uncaught throw propagates to the JavaScript Asset's configured **Failure Handling** behaviour. You can configure the Asset to retry, roll back, or drop the stream depending on the class of error — the same failure-handling mechanism used by other Assets in layline.io.
+
+## Passing arguments to scripts
+
+The JavaScript Asset editor lets you supply a JSON object of arguments that is made available inside the script through `processor.getArguments()`. This allows the same script to behave differently depending on the Asset configuration:
+
+```javascript
+let CATEGORY_FILTER = null;
+
+export function onInit() {
+    const args = processor.getArguments();
+    CATEGORY_FILTER = args?.categoryFilter ?? null;
+}
+
+export function onMessage() {
+    if (CATEGORY_FILTER && message.data.Category !== CATEGORY_FILTER) {
+        return; // skip non-matching records
+    }
+    stream.emit(message, OUTPUT_PORT);
+}
+```
+
+## Summary
+
+A JavaScript Asset integrates with layline.io through lifecycle hooks. You export the hooks you need (`onInit`, `onStreamStart`, `onMessage`, `onStreamEnd`, and the transactional hooks), use the built-in global objects (`message`, `stream`, `processor`, `dataDictionary`, `services`, `metrics`, `statusRegistry`) to interact with the platform, and let layline.io take care of reactive back-pressure, transactional commit/rollback, and retry orchestration.

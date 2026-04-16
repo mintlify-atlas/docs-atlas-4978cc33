@@ -1,0 +1,309 @@
+---
+title: "Install layline.io Locally on Windows, macOS, or Linux"
+description: "Step-by-step guide to downloading, installing, and starting layline.io natively on Windows, macOS, and Linux for a fully persistent local setup."
+---
+
+A local installation gives you the most complete layline.io setup: persistent state, full control over configuration, and the ability to run multiple versions side-by-side. This guide covers downloading the installer, running it, starting the Configuration Server and Reactive Engine, and opening the Configuration Center for the first time.
+
+<Info>
+  **Hardware requirements:** 2 GB RAM minimum, 350 MB disk space. Supported platforms: Windows x86, macOS x86 or Apple Silicon, Linux AMD or ARM.
+
+  **Browser requirements:** Chrome, Firefox, Edge, Opera (recent versions), or Safari. Internet Explorer is not supported.
+</Info>
+
+## Step 1: Download the installer
+
+Download the installer for your operating system from [layline.io/download](https://layline.io/download).
+
+<Tabs>
+  <Tab title="Windows">
+    Download `layline-windows-amd64-<version>.exe` from the website.
+  </Tab>
+  <Tab title="macOS">
+    Download `layline-macos-<version>.dmg` from the website.
+  </Tab>
+  <Tab title="Linux (AMD64)">
+    Download the script from the website, or use curl:
+
+    ```bash
+    curl -O https://download.layline.io/releases/layline-linux-amd64-<version>.sh
+    ```
+  </Tab>
+  <Tab title="Linux (ARM)">
+    Download the script from the website, or use curl:
+
+    ```bash
+    curl -O https://download.layline.io/releases/layline-linux-arm-<version>.sh
+    ```
+  </Tab>
+</Tabs>
+
+You can review recent changes in the [Release Notes](/release-notes).
+
+## Step 2: Run the installer
+
+<Tabs>
+  <Tab title="Windows">
+    <Steps>
+      <Step title="Run the installer executable">
+        ```bash
+        layline-windows-amd64-<version>.exe
+        ```
+      </Step>
+      <Step title="Accept the port defaults">
+        Click **Next** until you reach the port configuration screen. The installer shows the three default communication ports. Leave these as-is unless they conflict with other services already running on your machine.
+      </Step>
+      <Step title="Complete the installation">
+        Continue through the installer. It finishes without additional configuration.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="macOS">
+    <Steps>
+      <Step title="Run the installer DMG">
+        ```bash
+        ./layline-macos-<version>.dmg
+        ```
+        <Note>
+          layline.io is not signed by Apple, so macOS will show a security warning. Click **OK**, then **Alt + Right-click** the installer and select **Open** from the context menu to proceed.
+        </Note>
+      </Step>
+      <Step title="Accept the port defaults">
+        Click **Next** until you reach the port configuration screen and leave the defaults unless they conflict with other running services.
+      </Step>
+      <Step title="Complete the installation">
+        Continue through the installer to finish.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Linux">
+    <Steps>
+      <Step title="Install the libfreetype6 prerequisite">
+        <Warning>
+          You must have **libfreetype6** installed before running the installer, or it will fail.
+        </Warning>
+
+        <CodeGroup>
+          ```bash Debian / Ubuntu
+          apt-get install -y libfreetype6
+          ```
+
+          ```bash CentOS / RHEL
+          yum install freetype
+          ```
+        </CodeGroup>
+      </Step>
+      <Step title="Make the installer executable and run it">
+        <CodeGroup>
+          ```bash AMD64
+          chmod +x layline-linux-amd64-<version>.sh
+          ./layline-linux-amd64-<version>.sh
+          ```
+
+          ```bash ARM
+          chmod +x layline-linux-arm-<version>.sh
+          ./layline-linux-arm-<version>.sh
+          ```
+        </CodeGroup>
+      </Step>
+      <Step title="Accept or customize the installation prompts">
+        The installer asks for installation directory, port numbers, and whether to create symlinks. Accept the defaults or adjust for your environment:
+
+        ```text
+        This will install layline.io on your computer.
+        OK [o, Enter], Cancel [c]
+
+        Where should layline.io be installed?
+        [/usr/local/layline]
+
+        Config Server REST Port
+        [5841]
+
+        Reactive Engine REST Port
+        [5842]
+
+        Reactive Engine Streams Port
+        [5843]
+
+        Create symlinks?
+        Yes [y, Enter], No [n]
+
+        Select the folder where you would like layline.io to create symlinks, then click Next.
+        [/usr/local/bin]
+
+        Setup has finished installing layline.io on your computer.
+        ```
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+## Step 3: Start the Configuration Server
+
+The Configuration Server must be running before you can access the Configuration Center UI.
+
+<Tabs>
+  <Tab title="Windows">
+    **Option 1 — Start menu:**
+    Open **Start Menu → Layline → Config Server**.
+
+    **Option 2 — Command line:**
+    ```text
+    C:\Program Files\Layline.io\layline\bin> config-server.exe
+    ```
+
+    When the server is ready you will see:
+    ```text
+    INFO  ConfigServer.RestServer - [LAY-00360] rest server is listening on address '127.0.0.1', port 5841
+    INFO  ConfigServer            - [LAY-10018] layline configuration server is up and running ...
+    ```
+  </Tab>
+  <Tab title="macOS">
+    **Option 1 — Finder:**
+    Navigate to the `bin` folder in the installation directory and invoke **ConfigServer**.
+
+    **Option 2 — Shell:**
+    ```bash
+    cd /Applications/layline.io/bin
+    ./config-server
+    ```
+
+    When ready:
+    ```text
+    INFO  ConfigServer.RestServer - [LAY-00360] rest server is listening on address '0.0.0.0', port 5841
+    INFO  ConfigServer            - [LAY-10018] layline configuration server is up and running ...
+    ```
+  </Tab>
+  <Tab title="Linux">
+    ```bash
+    cd /usr/local/layline/bin
+    ./config-server
+    ```
+
+    When ready:
+    ```text
+    INFO  ConfigServer.RestServer - [LAY-00360] rest server is listening on address '127.0.0.1', port 5841
+    INFO  ConfigServer            - [LAY-10018] layline configuration server is up and running ...
+    ```
+  </Tab>
+</Tabs>
+
+## Step 4: Start the Reactive Engine
+
+The Reactive Engine executes your deployed Workflows.
+
+<Tabs>
+  <Tab title="Windows">
+    **Option 1 — Start menu:**
+    Open **Start Menu → Layline → Reactive Engine**.
+
+    **Option 2 — Command line:**
+    ```text
+    C:\Program Files\layline.io\layline\bin> reactive-engine.exe
+    ```
+
+    <Tip>
+      Windows may show a firewall prompt. Click **Allow Access** to let the Reactive Engine communicate on the network.
+    </Tip>
+
+    When ready:
+    ```text
+    INFO  Layline.RestServer - [LAY-00360] rest server is listening on address '0.0.0.0', port 5842
+    INFO  Layline            - [LAY-11008] all system components are up and running
+    ```
+  </Tab>
+  <Tab title="macOS">
+    **Option 1 — Finder:**
+    Navigate to the `bin` folder in the installation directory and invoke **ReactiveEngine**.
+
+    **Option 2 — Shell:**
+    ```bash
+    cd /Applications/layline.io/bin
+    ./reactive-engine
+    ```
+
+    When ready:
+    ```text
+    INFO  Layline.RestServer - [LAY-00360] rest server is listening on address '0.0.0.0', port 5842
+    INFO  Layline            - [LAY-11008] all system components are up and running
+    ```
+  </Tab>
+  <Tab title="Linux">
+    ```bash
+    cd /usr/local/layline/bin
+    ./reactive-engine
+    ```
+
+    When ready:
+    ```text
+    INFO  Layline.RestServer - [LAY-00360] rest server is listening on address '0.0.0.0', port 5842
+    INFO  Layline            - [LAY-11008] all system components are up and running
+    ```
+  </Tab>
+</Tabs>
+
+## Step 5: Open the Configuration Center
+
+Open a browser and navigate to `http://localhost:5841`. If you installed the Configuration Server on a different host or changed the port during installation, use that address and port instead.
+
+You will see the login page. Sign in with the default credentials:
+
+- **Username:** `admin`
+- **Password:** `admin`
+
+After logging in you will land on the Configuration Center dashboard and are ready to create your first project.
+
+## Troubleshooting startup issues
+
+<Warning>
+  **Upgrading from a previous version?** Old configuration elements can prevent the new version from starting cleanly. To resolve this:
+
+  1. Uninstall layline.io.
+  2. Delete your layline configuration directory:
+
+  <Tabs>
+    <Tab title="Windows">
+      ```text
+      C:\Users\<username>\.layline
+      ```
+    </Tab>
+    <Tab title="macOS">
+      ```bash
+      /Users/<username>/.layline/
+      ```
+    </Tab>
+    <Tab title="Linux">
+      ```bash
+      $HOME/.layline/
+      ```
+    </Tab>
+  </Tabs>
+
+  Keep a backup of this directory until you confirm the reinstalled version runs correctly, then reinstall layline.io.
+</Warning>
+
+## Uninstalling
+
+On Windows and macOS, use the provided uninstaller application.
+
+On Linux, run the uninstaller in your installation directory:
+
+```bash
+cd /usr/local/layline
+./uninstall
+```
+
+<Note>
+  Uninstalling does not remove Projects you have created. Any project data in the `.layline` configuration directory must be deleted manually if you want a complete clean removal.
+</Note>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Build your first workflow" icon="play" href="/quickstart/first-workflow">
+    Create a working pipeline that reads, transforms, routes, and writes data.
+  </Card>
+  <Card title="Core concepts" icon="book-open" href="/quickstart/core-concepts">
+    Understand Projects, Assets, Workflows, and Deployment.
+  </Card>
+</CardGroup>

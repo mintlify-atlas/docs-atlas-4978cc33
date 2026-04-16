@@ -1,0 +1,358 @@
+---
+title: "QuickScript: Inline Expressions in layline.io"
+description: "QuickScript is layline.io's inline expression language for lightweight transformations in Mapping, Filter, Routing, and Generic Format Asset configurations."
+---
+
+QuickScript is a purpose-built expression language designed for situations where a full scripting language would be excessive. Rather than writing a Python Asset to pad a string with leading zeros or replace whitespace in a field, you can write a single QuickScript expression inline in the configuration UI. The language is intentionally small — a fixed set of typed operations — and will grow over time as new functions are needed.
+
+If you have a function suggestion, send it to [support@layline.io](mailto:support@layline.io).
+
+## Where QuickScript is available
+
+QuickScript expressions can be used in the following Asset configurations:
+
+<CardGroup cols={2}>
+  <Card title="Mapping Processor" icon="arrow-right-left">
+    Define the value of a mapping assignment. For example, strip whitespace from a source field before mapping it to the target.
+  </Card>
+  <Card title="Filter & Routing Processor" icon="filter">
+    Write filter and routing conditions that reference message field values.
+  </Card>
+  <Card title="Frame Output Processor" icon="square-arrow-out-up-right">
+    Define routing rules that determine which output port a message is sent to.
+  </Card>
+  <Card title="Generic Format" icon="file-code">
+    Use expressions inside grammar definitions.
+  </Card>
+</CardGroup>
+
+---
+
+## Data types
+
+### Primitive types
+
+| Type | Description | Range |
+|---|---|---|
+| `Boolean` | True or false. | `true` / `false` |
+| `Character` | Single 16-bit Unicode character. | `'\u0000'` – `'\uffff'` |
+| `DateTime` | Date-time with UTC offset (ISO-8601). Corresponds to Java's `OffsetDateTime`. | — |
+| `Decimal` | Arbitrary-precision signed decimal. Use for monetary values and precise calculations. | ±1.4 × 10⁻⁴⁵ to ±3.4 × 10³⁸ |
+| `Double` | 64-bit IEEE 754 floating point. General-purpose decimal. Do not use for money. | ±4.9 × 10⁻³²⁴ to ±1.8 × 10³⁰⁸ |
+| `Long` | 64-bit two's complement integer. | −9,223,372,036,854,775,808 to 9,223,372,036,854,775,807 |
+| `String` | Sequence of `Character` values. | — |
+| `ByteString` | Immutable sequence of bytes. | — |
+
+### Primitive operations
+
+Operations are evaluated in the following precedence order (1 = highest):
+
+| Precedence | Category | Operators |
+|:---:|---|---|
+| 1 | Unary | `~` `!` |
+| 2 | Multiplicative | `*` `/` `%` |
+| 3 | Additive | `+` `-` |
+| 4 | Bitwise shift | `<<` `>>` |
+| 5 | Relational | `<` `>` `<=` `>=` |
+| 6 | Equality | `==` `!=` |
+| 7 | Bitwise AND | `&` |
+| 8 | Bitwise XOR | `^` |
+| 9 | Bitwise OR | `\|` |
+
+### Reference types
+
+| Type | Description |
+|---|---|
+| `MessageAccessor` | Path to a field in the compiled data dictionary. Written as a dot-separated path, e.g. `message.myCompany.myData.Header`. |
+
+---
+
+## Operations reference
+
+### DateTime operations
+
+#### `dtAddDays`
+
+Add a number of days to a date-time value.
+
+| | |
+|---|---|
+| **Signature** | `dtAddDays(DateTime input, Long daysToAdd)` |
+| **Returns** | `DateTime` |
+
+#### `dtAddHours`
+
+Add a number of hours to a date-time value.
+
+| | |
+|---|---|
+| **Signature** | `dtAddHours(DateTime input, Long hoursToAdd)` |
+| **Returns** | `DateTime` |
+
+#### `dtAddMinutes`
+
+Add a number of minutes to a date-time value.
+
+| | |
+|---|---|
+| **Signature** | `dtAddMinutes(DateTime input, Long minutesToAdd)` |
+| **Returns** | `DateTime` |
+
+#### `dtAddSeconds`
+
+Add a number of seconds to a date-time value.
+
+| | |
+|---|---|
+| **Signature** | `dtAddSeconds(DateTime input, Long secondsToAdd)` |
+| **Returns** | `DateTime` |
+
+#### `dtCreate`
+
+Construct a `DateTime` from individual components.
+
+| | |
+|---|---|
+| **Signature** | `dtCreate(Long year, Long month, Long day, Long hour, Long minute, Long second)` |
+| **Parameters** | `year` (e.g. `2022`), `month` (1–12), `day` (1–31), `hour` (0–24), `minute` (0–60), `second` (0–60) |
+| **Returns** | `DateTime` |
+
+#### `dtEpochSecond`
+
+Return the number of seconds elapsed since Unix epoch (1970-01-01 00:00:00 UTC), not counting leap seconds.
+
+| | |
+|---|---|
+| **Signature** | `dtEpochSecond(DateTime input)` |
+| **Returns** | `Long` |
+
+---
+
+### Bit operations
+
+#### `bitIsSet`
+
+Check whether a specific bit in a `Long` value is set.
+
+| | |
+|---|---|
+| **Signature** | `bitIsSet(Long input, Long bitNumber)` |
+| **Parameters** | `input` — the number to inspect; `bitNumber` — zero-based bit position (0–63) |
+| **Returns** | `Boolean` — `true` if the bit is set |
+
+---
+
+### Math operations
+
+#### `max`
+
+Returns the larger of two numbers. Both operands must be the same type (`Decimal`, `Double`, or `Long`).
+
+| | |
+|---|---|
+| **Signature** | `max(Decimal left, Decimal right)` |
+| **Returns** | Same type as the inputs |
+
+#### `min`
+
+Returns the smaller of two numbers. Both operands must be the same type.
+
+| | |
+|---|---|
+| **Signature** | `min(Decimal left, Decimal right)` |
+| **Returns** | Same type as the inputs |
+
+---
+
+### Message operations
+
+#### `msgCrc64`
+
+Returns a 64-bit CRC checksum for the content at a given `MessageAccessor` path. The path must exist.
+
+| | |
+|---|---|
+| **Signature** | `msgCrc64(MessageAccessor accessor)` |
+| **Returns** | `Long` |
+| **Example** | `msgCrc64(message.myPath.mySubPath)` |
+
+#### `msgExists`
+
+Checks whether a given `MessageAccessor` path exists in the current message.
+
+| | |
+|---|---|
+| **Signature** | `msgExists(MessageAccessor accessor)` |
+| **Returns** | `Boolean` |
+| **Example** | `msgExists(message.myCompany.myData.xyz.Header)` |
+
+---
+
+### String operations
+
+#### `strConcat`
+
+Concatenates two strings.
+
+| | |
+|---|---|
+| **Signature** | `strConcat(String left, String right)` |
+| **Returns** | `String` |
+| **Example** | `strConcat("Jane ", "Doe")` → `"Jane Doe"` |
+
+#### `strLength`
+
+Returns the number of characters in a string.
+
+| | |
+|---|---|
+| **Signature** | `strLength(String input)` |
+| **Returns** | `Long` |
+| **Example** | `strLength("Jane Doe")` → `8` |
+
+#### `strReplace`
+
+Replaces all occurrences of a substring within a string. Replacement proceeds left-to-right.
+
+| | |
+|---|---|
+| **Signature** | `strReplace(String input, String toReplace, String replacement)` |
+| **Returns** | `String` |
+| **Example** | `strReplace("Quick brown fox.", "brown", "red")` → `"Quick red fox."` |
+
+#### `strToLower`
+
+Converts all characters to lower case.
+
+| | |
+|---|---|
+| **Signature** | `strToLower(String input)` |
+| **Returns** | `String` |
+| **Example** | `strToLower("I am Small!")` → `"i am small!"` |
+
+#### `strToUpper`
+
+Converts all characters to upper case.
+
+| | |
+|---|---|
+| **Signature** | `strToUpper(String input)` |
+| **Returns** | `String` |
+| **Example** | `strToUpper("I am large!")` → `"I AM LARGE!"` |
+
+#### `strSubstring`
+
+Extracts a portion of a string by start position and length.
+
+| | |
+|---|---|
+| **Signature** | `strSubstring(String input, Long start, Long length)` |
+| **Parameters** | `start` — zero-based index of first character; `length` — number of characters to extract |
+| **Returns** | `String` |
+| **Example** | `strSubstring("Quick brown fox.", 6, 5)` → `"brown"` |
+
+#### `strEndsWith`
+
+Tests whether a string ends with a given suffix.
+
+| | |
+|---|---|
+| **Signature** | `strEndsWith(String input, String suffix)` |
+| **Returns** | `Boolean` |
+| **Example** | `strEndsWith("Quick brown fox.", "fox.")` → `true` |
+
+#### `strStartsWith`
+
+Tests whether a string begins with a given prefix.
+
+| | |
+|---|---|
+| **Signature** | `strStartsWith(String input, String prefix)` |
+| **Returns** | `Boolean` |
+| **Example** | `strStartsWith("Quick brown fox.", "Quick")` → `true` |
+
+#### `strExpand`
+
+Expands macro expressions (environment variables, date patterns, etc.) embedded in a string. Uses the same macro syntax as the rest of layline.io configuration.
+
+| | |
+|---|---|
+| **Signature** | `strExpand(String input)` |
+| **Returns** | `String` |
+
+```text
+strExpand("This is ${lay:myEnvironmentVar}")
+// → "This is MyVar"  (where lay:myEnvironmentVar = "MyVar")
+
+strExpand("${date:yyyy-MM-dd}")
+// → "2024-03-07"
+```
+
+<Tip>
+`strExpand` uses the same Apache Commons `StringSubstitutor` engine that powers the rest of the macro system. See the [Macros reference](/language-reference/macros) for all available prefixes.
+</Tip>
+
+#### `strTrimString`
+
+Removes leading and trailing whitespace characters (spaces, tabs, no-break spaces, line terminators). Returns an empty string if the entire input is whitespace.
+
+| | |
+|---|---|
+| **Signature** | `strTrimString(String input)` |
+| **Returns** | `String` |
+| **Example** | `strTrimString(" Yippieh Ey Yeah     ")` → `"Yippieh Ey Yeah"` |
+
+---
+
+## Practical examples
+
+<AccordionGroup>
+  <Accordion title="Strip whitespace from a source field in a Mapping">
+    Inside a Mapping Processor assignment, use `strReplace` to remove all spaces before mapping the value to the target field:
+
+    ```text
+    strReplace(source.SMSC.SUPLSERVICE, " ", "")
+    ```
+  </Accordion>
+
+  <Accordion title="Pad a string with leading zeros">
+    Use `strConcat` together with `strSubstring` to enforce a fixed-width numeric field padded to four digits:
+
+    ```text
+    strConcat("000", source.ORDER.ID)
+    ```
+
+    For a more robust approach that handles variable-length input, combine `strLength` and `strSubstring`.
+  </Accordion>
+
+  <Accordion title="Build a dynamic filename with the current date">
+    Use `strConcat` and `strExpand` to produce a timestamped filename:
+
+    ```text
+    strConcat("export-", strExpand("${date:yyyy-MM-dd}"))
+    ```
+
+    Result: `export-2024-03-07`
+  </Accordion>
+
+  <Accordion title="Check whether a routing condition is met">
+    In a Filter & Routing Processor, use a relational expression against a message field:
+
+    ```text
+    msgExists(message.Order.Header) == true
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## See also
+
+<CardGroup cols={2}>
+  <Card title="Macros" icon="brackets-curly" href="/language-reference/macros">
+    Macro expressions for dynamic values in Asset configuration fields.
+  </Card>
+  <Card title="Python introduction" icon="python" href="/language-reference/python/introduction">
+    Full scripting support for complex business logic using the Python Asset.
+  </Card>
+</CardGroup>

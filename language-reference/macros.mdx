@@ -1,0 +1,183 @@
+---
+title: "Macros: Dynamic Values in layline.io Configuration"
+description: "Inject dynamic values — dates, environment variables, secrets, message fields — into layline.io Asset configuration fields using macro expressions."
+---
+
+Many Asset configuration fields in layline.io accept static strings, but often you need a value that is only known at runtime — the current date, a hostname, a secret password, or a field from the message being processed. Macros solve this by letting you embed variable expressions directly in configuration strings. When the platform evaluates the field, it replaces each expression with its resolved value.
+
+As a quick example, configuring a stream name as `SQS-${date:yyyy-MM-dd-HH-mm-ss}` will produce a unique name like `SQS-2023-01-01-12-23-45` every time a stream is opened from an SQS source.
+
+<Note>
+Macro support is available in most configuration fields across layline.io. Full coverage documentation is in progress. When in doubt, try entering a macro expression — the field editor will warn you if the location does not support it.
+</Note>
+
+## Syntax
+
+Every macro follows this structure:
+
+```text
+${prefix:suffix}
+```
+
+- **`prefix`** — identifies the category of variable (e.g. `date`, `lay`, `env`).
+- **`suffix`** — the specific variable name or format pattern within that category.
+
+Multiple macro expressions can be combined in a single string:
+
+```text
+${lay:DirBase}/output/${date:yyyy-MM-dd}
+```
+
+---
+
+## Variable types
+
+### `lay:` — layline.io environment properties
+
+References a property defined in an **Environment Resource Asset** (`Project → Resources → Environment`). The suffix is the property name as defined in that Asset.
+
+```text
+${lay:DirBase}
+```
+
+<Warning>
+The Environment Resource Asset must be included in your deployment to the Reactive Cluster. If the cluster cannot find the referenced property, the deployment will fail to start.
+</Warning>
+
+**Example:** If `DirBase` is set to `/data/input` in the Environment Resource, then `${lay:DirBase}/orders.csv` resolves to `/data/input/orders.csv`.
+
+---
+
+### `sec:` — secrets
+
+References a property defined in an **Environment Secret Asset** (`Project → Resources → Secrets`). The suffix is the secret property name.
+
+```text
+${sec:Secret1}
+```
+
+<Warning>
+The Secret Resource must be included in the deployment and must be encrypted with the public key whose private key is available on the target Reactive Cluster. Mismatched keys will cause decryption to fail at runtime.
+</Warning>
+
+**Example:** Use `${sec:DB_PASSWORD}` in a database connection string to avoid embedding credentials in plain text.
+
+---
+
+### `msg:` — message field content
+
+Injects a field value from the message currently being processed. The suffix is a Data Dictionary Accessor Path in dot notation.
+
+```text
+${msg:Vehicle.Boat.Id}
+```
+
+**Example:** In a Stream Boundary Controller Asset, setting the stream name to `Stream-${msg:Vehicle.Boat.Id}` will produce `Stream-4711` when the message's `Vehicle.Boat.Id` field contains `4711`.
+
+<Tip>
+If you are not yet familiar with how Data Dictionary paths work, see the Data Dictionary concept documentation.
+</Tip>
+
+---
+
+### `date:` — current date and time
+
+Formats the current date/time using a Java `SimpleDateFormat` pattern as the suffix.
+
+```text
+${date:yyyy-MM-dd}
+${date:yyyy-MM-dd-HH-mm-ss}
+```
+
+| Pattern element | Meaning | Example |
+|---|---|---|
+| `yyyy` | Four-digit year | `2024` |
+| `MM` | Two-digit month | `03` |
+| `dd` | Two-digit day | `07` |
+| `HH` | Two-digit hour (24 h) | `14` |
+| `mm` | Two-digit minute | `05` |
+| `ss` | Two-digit second | `30` |
+
+**Example:** `${date:yyyy-MM-dd-HH-mm-ss}` → `2024-03-07-14-05-30`
+
+---
+
+### `build:` — deployment-time parameters
+
+Provides access to values that are resolved when you deploy to the Reactive Cluster. These can only be used within Deployment Assets (`Project → Deployment`).
+
+| Variable | Description |
+|---|---|
+| `build:timestamp` | Date and time at which the deployment was triggered. |
+| `build:version` | Project version as defined in the Project Asset. |
+
+**Example:** An Engine Configuration Asset tag name configured as `dd-demo-${build:version}-${build:timestamp}` will resolve to something like `dd-demo-1.2.21-20230808151420`.
+
+---
+
+### `mail:` — email source metadata
+
+Available when processing data from an **Email Source Asset**. The suffix selects a specific piece of email metadata.
+
+| Variable | Description |
+|---|---|
+| `mail:folder` | Folder name from which the email was read. |
+| `mail:from` | Sender email address. |
+| `mail:subject` | Email subject line. |
+| `mail:received` | Timestamp of receipt (ISO-8601). |
+
+**Example:** Configuring the stream name as `subject: ${mail:subject} (from: ${mail:from}, received: ${mail:received})` produces:
+
+```text
+subject: Test (from: test@layline.io, received: 2024-05-03T12:13:03Z)
+```
+
+---
+
+### Other prefixes — Apache Commons StringSubstitutor
+
+layline.io builds on the Apache Commons `StringSubstitutor` library, which provides a range of additional substitution prefixes out of the box.
+
+| Prefix | Suffix | Example | Description |
+|---|---|---|---|
+| `base64Decoder` | Base64 string | `${base64Decoder:SGVsbG9Xb3JsZCE=}` | Decode a Base64-encoded string |
+| `base64Encoder` | Plain string | `${base64Encoder:HelloWorld!}` | Encode a string to Base64 |
+| `const` | Java constant path | `${const:java.awt.event.KeyEvent.VK_ESCAPE}` | Resolve a Java constant value |
+| `env` | OS env var name | `${env:USERNAME}` | Read a system environment variable |
+| `localhost` | `canonical-name` | `${localhost:canonical-name}` | Canonical hostname of the machine |
+| `urlDecoder` | Encoded URL | `${urlDecoder:Hello%20World%21}` | URL-decode a string |
+| `urlEncoder` | Plain string | `${urlEncoder:Hello World!}` | URL-encode a string |
+
+For a full list of available prefixes and interpolation options, see the [Apache Commons StringSubstitutor documentation](https://commons.apache.org/proper/commons-text/apidocs/org/apache/commons/text/StringSubstitutor.html).
+
+---
+
+## Using macros in Python scripts
+
+The `processor.expandString()` method lets you apply macro expansion programmatically inside a Python script. Any expression supported in configuration fields works here too.
+
+```python
+# Expand a layline.io environment variable at runtime
+base_dir = processor.expandString('${lay:DirBase}')
+
+# Expand the current date
+today = processor.expandString('${date:yyyy-MM-dd}')
+
+# Compose a dynamic output path
+output_path = processor.expandString('${lay:DirBase}/output/${date:yyyy-MM-dd}')
+```
+
+This is particularly useful when an Asset argument contains a macro that should be resolved dynamically each time the script runs.
+
+---
+
+## See also
+
+<CardGroup cols={2}>
+  <Card title="QuickScript" icon="code" href="/language-reference/quickscript">
+    Inline expression language for lightweight transformations in Mapping, Filter, and Format Assets.
+  </Card>
+  <Card title="Python API" icon="python" href="/language-reference/python/api">
+    Use `processor.expandString()` to expand macros inside Python scripts.
+  </Card>
+</CardGroup>

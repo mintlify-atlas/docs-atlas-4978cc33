@@ -1,0 +1,122 @@
+---
+title: "Service Assets in layline.io Workflows"
+description: "Service assets give Flow Processors access to databases, REST and SOAP APIs, message queues, and notification services during per-message processing."
+---
+
+Service assets provide outbound integration capabilities to JavaScript and Python Flow Processors. While Source and Sink assets handle the bulk data flow in and out of a workflow, Services handle the **call-response interactions** that happen during per-message processing: looking up a customer record in a database, posting an enriched event to a REST API, publishing a notification, or retrieving a sequence number.
+
+You configure a Service asset once, then map it into a JavaScript or Python processor by providing a **logical service name**. Your script calls the service by that name — the asset configuration behind it can change (different endpoint, different credentials) without touching the script.
+
+<Info>
+  Services are invoked synchronously from within script lifecycle hooks (`onMessage` / `on_message`). Each service call blocks the message processing for the duration of the call — design your service interactions accordingly and use connection pooling or batching where latency is critical.
+</Info>
+
+## Available service types
+
+### Database services
+
+<CardGroup cols={2}>
+  <Card title="JDBC Service" icon="database">
+    Execute SQL queries and DML statements against any JDBC-compatible relational database: PostgreSQL, MySQL, Oracle, SQL Server, and others. Supports parameterized queries, transactions, and connection pooling. Use for lookups, inserts, updates, and stored procedure calls during message processing.
+  </Card>
+  <Card title="Cassandra Service" icon="database">
+    Query and write to Apache Cassandra or AWS Keyspaces using CQL. Supports batch operations and asynchronous processing for high-throughput scenarios. Use when Cassandra is your primary operational data store for event enrichment or state tracking.
+  </Card>
+  <Card title="Aerospike Service" icon="database">
+    Perform high-performance key-value operations against Aerospike databases. Supports batch gets, batch writes, and complex queries. Use for sub-millisecond lookup scenarios — fraud checks, real-time scoring, reference data retrieval.
+  </Card>
+  <Card title="DynamoDB Service" icon="aws">
+    Access AWS DynamoDB tables with get, put, query, scan, and batch operations. Includes automatic retry handling. Use for serverless architectures or when DynamoDB is your primary event store. Requires an **AWS Connection**.
+  </Card>
+  <Card title="KVS Service" icon="key">
+    Generic key-value store operations against Redis, Memcached, or compatible KVS systems. Supports TTL, atomic operations, and batch gets. Use for distributed caching, session state, or high-speed temporary data storage.
+  </Card>
+  <Card title="Hazelcast Service" icon="network-wired">
+    Access Hazelcast in-memory data grid objects — distributed maps, queues, and locks. Use for shared state across multiple workflow instances, distributed caching, or coordinated processing across cluster nodes.
+  </Card>
+</CardGroup>
+
+### HTTP and web services
+
+<CardGroup cols={2}>
+  <Card title="HTTP Service" icon="globe">
+    Make HTTP requests to REST APIs and HTTP endpoints — GET, POST, PUT, DELETE, and custom methods. Supports custom request headers, authentication, and response body parsing. Use for partner API enrichment, webhook delivery, or calling internal microservices.
+  </Card>
+  <Card title="SOAP Service" icon="code">
+    Call SOAP web services using WSDL-defined operations. Handles SOAP envelope construction, header injection, and response parsing. Use when integrating with legacy enterprise systems that only expose SOAP interfaces.
+  </Card>
+  <Card title="Proxy Service" icon="shield">
+    Route HTTP requests through a configured proxy server. Use when external API calls must go through a corporate proxy, or when traffic routing through specific network paths is required.
+  </Card>
+</CardGroup>
+
+### Messaging services
+
+<CardGroup cols={2}>
+  <Card title="Message Service" icon="comments">
+    Send messages to JMS, AMQP, or custom message broker queues and topics. Use for asynchronous inter-workflow communication or delivering events to legacy messaging infrastructure.
+  </Card>
+  <Card title="Queue Service" icon="list">
+    Publish and consume messages from queues such as RabbitMQ or ActiveMQ. Supports persistent and transient queues, message priority, and TTL. Use for reliable decoupling of workflow components.
+  </Card>
+  <Card title="UDP Service" icon="wifi">
+    Send UDP datagrams to configured endpoints. Use for lightweight, high-performance metric or log emission where delivery guarantees are not required. Supports multicast and broadcast targets.
+  </Card>
+</CardGroup>
+
+### Notification services
+
+<CardGroup cols={2}>
+  <Card title="Email Service" icon="envelope">
+    Send emails via a configured Email Connection. Supports HTML and plain-text bodies, attachments, and multiple recipients. Use for operational alerts, workflow completion notifications, or report delivery. Requires an **Email Connection**.
+  </Card>
+  <Card title="Teams Service" icon="microsoft">
+    Send messages and adaptive cards to Microsoft Teams channels via incoming webhooks. Use for workflow status updates, operational alerts, or triggering human review processes.
+  </Card>
+</CardGroup>
+
+### Utility services
+
+<CardGroup cols={2}>
+  <Card title="Sequence Number Service" icon="hashtag">
+    Generate guaranteed-unique, monotonically increasing sequence numbers. Use for transaction IDs, batch numbers, tracking numbers, or any scenario requiring a unique identifier distributed safely across multiple concurrent workflow instances.
+  </Card>
+  <Card title="Timer Service" icon="clock">
+    Schedule delayed or periodic operations within workflow processing. Use for implementing timeouts, scheduled retries, or time-triggered workflow logic that cannot be expressed as a scheduled Source.
+  </Card>
+  <Card title="AI Service" icon="brain">
+    Call external AI and ML APIs — OpenAI, Azure ML, or any custom AI inference endpoint. Use for LLM-based text transformation, third-party ML inference, or AI services not covered by the built-in AI Classifier processor.
+  </Card>
+  <Card title="Virtual File System Service" icon="folder">
+    Access a virtual file system from within a JavaScript or Python processor. Use when script logic needs to read or write temporary files, or when processing involves file-like data structures managed in memory.
+  </Card>
+</CardGroup>
+
+## Using services in scripts
+
+To use a service in a JavaScript or Python processor:
+
+<Steps>
+  <Step title="Configure the Service asset">
+    Create and configure the Service asset (e.g., JDBC Service with connection URL and credentials). The service defines which external system to call and how to authenticate.
+  </Step>
+  <Step title="Add a Service Mapping to the processor">
+    In the JavaScript or Python Flow Processor's **Service Mappings** section, add an entry that maps your configured Service asset to a **logical name** — the name you will use in your script code.
+  </Step>
+  <Step title="Call the service in your script">
+    Reference the service by its logical name inside your script. The `services` object provides access to all mapped services.
+
+    ```javascript
+    export function onMessage() {
+      // "CustomerDB" is the logical name mapped to a JDBC Service
+      const result = services.CustomerDB.getCustomer({ id: message.data.Order.CustomerId });
+      message.data.Order.CustomerName = result.Name;
+      stream.emit(message, OUTPUT_PORT);
+    }
+    ```
+  </Step>
+</Steps>
+
+<Warning>
+  The logical service name in the Service Mapping **must exactly match** the name used in the script. A mismatch causes a runtime error — the script cannot find the service by name.
+</Warning>

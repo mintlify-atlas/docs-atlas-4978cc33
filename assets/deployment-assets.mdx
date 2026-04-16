@@ -1,0 +1,136 @@
+---
+title: "Deployment Assets: Package and Ship Workflows"
+description: "Deployment Assets ship workflows to Reactive Engines. Engine Configuration, Scheduler, Cluster, and Composition bundle config into deployable units."
+---
+
+Deployment Assets bridge the gap between building workflows in the Configuration Center and running them on a Reactive Engine. Where Workflow Assets define processing logic, Deployment Assets define the runtime environment: which workflows run on which engines, how many instances run concurrently, how engines find each other in a cluster, and how all of these concerns are bundled into a deployable unit.
+
+You deploy a project by configuring Deployment Assets and sending a **Deployment Composition** to a **Cluster**. The cluster validates the package, distributes it to the appropriate engine nodes, and makes it available for manual activation in the Operations UI.
+
+## Deployment asset types
+
+### Engine Configuration
+
+The Engine Configuration asset is the central deployment unit. It specifies exactly which Workflows, Environment assets, Secret assets, and Extension assets are deployed to a specific engine instance in the target cluster.
+
+Each Engine Configuration has a **Tag** — a unique string identifier within the cluster. When you deploy, the cluster either creates a new deployment with that Tag or updates the existing one. Tags are how you manage multiple independent deployments on the same cluster (for example, `order-prod-v1` and `invoicing-prod-v1` running side by side).
+
+**Key configuration sections:**
+
+<AccordionGroup>
+  <Accordion title="Deploy to Cluster">
+    Select the target Cluster asset and the deployment mode: **Deploy to Cluster** transfers the package directly to a running cluster, while **Write to File** exports it for offline transfer. You can also specify a base deployment Tag to enable incremental deployment — the cluster compares the incoming configuration against the existing deployment and applies only the differences.
+  </Accordion>
+  <Accordion title="Assets to deploy">
+    Select which Workflows to include (all workflows, or a specific subset), which Environment assets provide runtime configuration variables, which Secret assets supply encrypted credentials, which Extension assets add platform capabilities (Prometheus metrics, AWS SDK), and which Target Keys are used to encrypt secrets for the destination engine.
+  </Accordion>
+  <Accordion title="Tag">
+    Every Engine Configuration must have a Tag — a unique identifier within the cluster. When a deployment with the same Tag already exists, it is updated in place. The Tag appears in the cluster's Deployment Storage and is used to reference this engine instance in other deployment assets.
+  </Accordion>
+  <Accordion title="Other settings">
+    Configure the **Deployment timeout** — the maximum number of seconds to wait for the deployment to complete before marking it as failed. The default is 120 seconds.
+  </Accordion>
+</AccordionGroup>
+
+**Inheritance:** Engine Configurations support asset inheritance. A child configuration inherits all workflow selections, environment assignments, and secret references from a parent, and can override individual settings. This enables environment-specific variants (development, staging, production) that share a common base configuration.
+
+**Deployment execution steps:**
+
+<Steps>
+  <Step title="Validation">
+    All referenced assets are checked for existence and integrity before packaging begins.
+  </Step>
+  <Step title="Packaging">
+    Workflows, Environment variables, Secrets, and Extensions are bundled into a deployment package.
+  </Step>
+  <Step title="Transfer">
+    The package is sent to the target Cluster. The cluster checks for errors before applying changes.
+  </Step>
+  <Step title="Activation">
+    Deployments must be manually activated in the cluster's Operations UI before workflows start running.
+  </Step>
+  <Step title="Startup">
+    The engine loads Workflows, resolves Environment variables (system variables → Environment assets → Secret values, in that order), and decrypts Secrets using the target key.
+  </Step>
+</Steps>
+
+### Scheduler Settings
+
+Scheduler Settings control how many workflow instances run and where they run within a cluster. While the Engine Configuration defines *which* workflows are deployed, Scheduler Settings define *how they are scheduled*.
+
+For each workflow you configure in a Scheduler Settings asset, you can set:
+
+| Setting | Description |
+|---|---|
+| **Requested # of instances** | Target total number of instances the scheduler maintains across the entire cluster |
+| **Default min. instances** | Minimum instances per node that hosts this workflow |
+| **Default max. instances** | Maximum total instances across all nodes |
+| **Role Limits** | Per-role constraints — restrict a workflow to nodes with specific roles (e.g., `gpu`, `high-memory`) |
+| **Node Limits** | Per-node constraints — pin or cap instances on specific nodes by address |
+
+The scheduler resolves constraints in order: Node Limits override Role Limits, which override Default Limits.
+
+**Inheritance:** Scheduler Settings support the same inheritance model as other deployment assets. A `BlackFridayScheduler` can inherit from a `ProductionScheduler` and override only the instance count for high-volume workflows, leaving all other workflows at their inherited limits.
+
+### Cluster
+
+The Cluster asset stores the network endpoints that the Configuration Center uses to reach a running layline.io cluster. It contains one or more **bootstrap node URLs** — the initial contact points the Configuration Center connects to when deploying a package.
+
+```
+https://prod-engine-01.example.com:5842
+https://prod-engine-02.example.com:5842
+https://prod-engine-03.example.com:5842
+```
+
+Once connected to any bootstrap node, the Configuration Center discovers the full cluster topology automatically. Defining multiple bootstrap nodes provides redundancy — if one node is unreachable during deployment, another is tried.
+
+Cluster assets also support inheritance: a `StagingCluster` can inherit from `ProductionCluster` and override only the node URLs that differ between environments.
+
+<Note>
+  Always use `https://` for production Cluster bootstrap nodes. The Configuration Center validates TLS certificates when HTTPS is configured, ensuring deployment packages and credentials are transmitted securely.
+</Note>
+
+### Tag Settings
+
+Tag Settings organize engines and deployments into named groups for filtering and management. Use Tags when you run multiple engines and need to group them by environment (`prod`, `staging`, `dev`), by geography, or by workflow type. Tags appear in the Configuration Center's cluster views and can be used to target deployments at specific engine subsets.
+
+### Deployment Composition
+
+The Deployment Composition asset bundles an Engine Configuration, Scheduler Settings, Tag Settings, and Cluster reference into a single versioned, deployable unit. Rather than deploying individual deployment assets one by one, you create a Composition and deploy it as a cohesive package.
+
+Deployment Compositions enable:
+- **Versioned deployments** — track which combination of Engine Configuration and Scheduler Settings was deployed at any point in time
+- **Rollback** — redeploy a previous Composition to restore an earlier configuration
+- **Infrastructure-as-code workflows** — export Compositions to files and manage them in version control
+
+## Deployment asset relationships
+
+```
+Deployment Composition
+├── Engine Configuration
+│   ├── Workflows (references)
+│   ├── Environment Assets (references)
+│   ├── Secret Assets (references)
+│   └── Extension Assets (references)
+├── Scheduler Settings
+│   └── Per-workflow instance and node constraints
+├── Tag Settings
+└── Cluster
+    └── Bootstrap node URLs
+```
+
+## Quick reference
+
+| Need to... | Use this asset |
+|---|---|
+| Control which workflows run on a specific engine | Engine Configuration |
+| Limit CPU/memory or instance count per workflow | Scheduler Settings |
+| Group engines by environment or purpose | Tag Settings |
+| Point the Configuration Center at your cluster | Cluster |
+| Bundle all deployment config into one versioned unit | Deployment Composition |
+| Store environment-specific configuration values | Environment Resource (Workflow Asset) |
+| Store encrypted passwords and API keys | Secret Resource (Workflow Asset) |
+
+<Tip>
+  Use Engine Configuration **inheritance** to maintain a single base configuration and derive environment-specific variants. This prevents configuration drift between development, staging, and production deployments.
+</Tip>

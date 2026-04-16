@@ -1,0 +1,143 @@
+---
+title: "layline.io Architecture: Server, Center, and Engine"
+description: "A detailed look at layline.io's three core components — Configuration Server, Configuration Center, and Reactive Engine — and how they work together."
+---
+
+layline.io is composed of three distinct components that together cover the full lifecycle of event data processing: configuration, deployment, and execution. Understanding how these components interact gives you a clear mental model for designing, operating, and scaling your processing environment.
+
+## The three components
+
+```mermaid
+graph TD
+    CC[Configuration Center<br/><i>Web UI</i>] --- CS[Configuration Server]
+    CC --- RE[Reactive Engine]
+    CS --- RE
+```
+
+Each component has a well-defined role. None of the three does the job of the others, and the boundaries between them are intentional.
+
+### Configuration Server
+
+The Configuration Server is the persistence and coordination backbone of layline.io. It is a server process responsible for:
+
+- Serving the web-based Configuration Center to your browser
+- Storing and managing all Project data — Workflows, Assets, and configurations
+- Providing configuration support services that the Configuration Center relies on
+
+The Configuration Server does not execute Workflows. Its job is to store what you have built and to make it available for deployment. Projects live on the Configuration Server until you are ready to push them to a Reactive Engine.
+
+<Note>
+  The Configuration Center always connects to the Configuration Server from which it was launched. It is a strict 1:1 relationship. You cannot log in to a different Configuration Server from within the same Configuration Center session. This ensures that there are no compatibility mismatches between the UI and the server it manages.
+</Note>
+
+### Configuration Center
+
+The Configuration Center is the web-based user interface served by the Configuration Server. It is the primary tool for day-to-day work in layline.io, covering three areas of activity:
+
+- **Configuration** — create and manage Projects, define Assets, and assemble Workflows using a visual canvas
+- **Deployment** — package selected Workflows, Environment Assets, and Secret Assets into a Deployment and send it to a Reactive Cluster
+- **Monitoring** — observe the real-time state of one or more Reactive Engine Clusters, adjust operating parameters, and perform operational tasks such as rebalancing workload or stopping processing for maintenance
+
+The Configuration Center is a fully browser-based application. No local client installation is required beyond a supported browser.
+
+### Reactive Engine
+
+The Reactive Engine is the runtime process that executes your Workflows. It is a standalone server process that:
+
+- Receives and activates Deployments sent from the Configuration Center
+- Executes the Workflows defined within a Deployment
+- Can run as a single instance or as a member of a **Reactive Cluster** of many Engines
+
+A Reactive Engine runs on a **Node**. A Node can be your local laptop, a Docker container, a virtual machine, or a pod in a Kubernetes cluster. When you deploy to a cluster of multiple Reactive Engines, you send the Deployment to one Engine and it automatically propagates to all other members of the same cluster. You do not need to deploy individually to each node.
+
+<Tip>
+  A single Reactive Engine is technically a Reactive Cluster of one. The same deployment and operational model applies whether you are running one node or one hundred.
+</Tip>
+
+## How the three components interact
+
+The interaction between the three components maps directly onto the layline.io workflow lifecycle.
+
+<Steps>
+  <Step title="Author in the Configuration Center">
+    You open the Configuration Center in your browser. It connects to the Configuration Server, which authenticates you and loads your Projects. You create Assets — format definitions, connections, sources, sinks, processors — and assemble them into Workflows on the visual canvas. All of this is saved to the Configuration Server.
+  </Step>
+  <Step title="Package a Deployment">
+    When your Workflows are ready, you create a Deployment in the Configuration Center. A Deployment specifies which Workflows, Environment Assets, and Secret Assets to include. The Configuration Server compiles the selected Assets and their dependencies into a single Deployment package.
+  </Step>
+  <Step title="Send to the Reactive Cluster">
+    You target a Reactive Cluster (defined by one or more Reactive Engine endpoints) and execute the deployment. The Configuration Center sends the compiled Deployment package to one Reactive Engine in the cluster. That Engine activates the Workflows and propagates the Deployment to all other Engines in the same cluster.
+  </Step>
+  <Step title="Monitor and operate">
+    Once the Deployment is active, you use the Operations section of the Configuration Center to observe Cluster state, check processing metrics, and make runtime adjustments. You can change how many Workflow instances run in parallel, stop or restart processing, and monitor which Deployments are active on which Clusters.
+  </Step>
+  <Step title="Update without downtime">
+    To change configuration, you modify Assets and Workflows in the Configuration Center, create a new Deployment, and push it to the Cluster. layline.io supports injecting updated Workflows into a running system, eliminating the need for planned downtime when iterating on your processing logic.
+  </Step>
+</Steps>
+
+## Deployment topologies
+
+layline.io supports a range of deployment topologies, from a single developer machine to a globally distributed production cluster.
+
+<Tabs>
+  <Tab title="Single node (local)">
+    The simplest setup: all three components run on the same machine. This is appropriate for development, testing, and small-scale scenarios.
+
+    ```
+    [Your machine]
+      ├── Configuration Server  (stores Projects)
+      ├── Configuration Center  (browser UI)
+      └── Reactive Engine       (executes Workflows)
+    ```
+
+    The Reactive Cluster in this case consists of exactly one Reactive Engine.
+  </Tab>
+  <Tab title="Separated server and cluster">
+    The Configuration Server runs on a dedicated host. One or more Reactive Engines run on separate Nodes, potentially in a Docker or Kubernetes environment. This is typical for staging and production environments.
+
+    ```
+    [Configuration host]
+      ├── Configuration Server
+      └── Configuration Center
+
+    [Node 1]  [Node 2]  [Node N]
+      └── RE    └── RE    └── RE    ← Reactive Cluster
+    ```
+
+    You deploy once to any one Reactive Engine; the Deployment propagates automatically to all other cluster members.
+  </Tab>
+  <Tab title="Edge deployment">
+    In edge computing scenarios, Reactive Engines run in geographically distributed locations — field sites, regional data centers, or on-premises hardware — and operate autonomously. The Configuration Server and Configuration Center may remain centralized while Reactive Engines operate independently at the edge.
+  </Tab>
+</Tabs>
+
+## The DevOps cycle
+
+The three-component architecture naturally aligns with the DevOps cycle:
+
+<CardGroup cols={2}>
+  <Card title="Configure" icon="pen-to-square">
+    Build and iterate on Workflows in the Configuration Center. All state is stored safely in the Configuration Server.
+  </Card>
+  <Card title="Deploy" icon="rocket">
+    Package and push Deployments to a Reactive Cluster in one action. No manual per-node steps required.
+  </Card>
+  <Card title="Monitor" icon="chart-line">
+    Observe Cluster health and processing metrics through the Configuration Center's Operations view.
+  </Card>
+  <Card title="Repeat" icon="arrows-rotate">
+    Update Workflows and push new Deployments to a live Cluster without downtime.
+  </Card>
+</CardGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Projects, Assets, and Workflows" icon="layer-group" href="/concept/projects-workflows">
+    Learn how Projects, Assets, and Workflows are structured and how they relate to each other.
+  </Card>
+  <Card title="Data formats and the data dictionary" icon="book" href="/concept/data-dictionary">
+    Understand how layline.io builds a unified internal data model from your Format Assets.
+  </Card>
+</CardGroup>

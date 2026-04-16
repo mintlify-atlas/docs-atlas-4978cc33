@@ -1,0 +1,219 @@
+---
+title: "Projects, Assets, and Workflows in layline.io"
+description: "Learn how layline.io organizes processing logic into Projects, reusable Assets, and executable Workflows — and how to deploy them to a Reactive Cluster."
+---
+
+Every piece of processing logic you build in layline.io lives within a hierarchy of three concepts: Projects, Assets, and Workflows. Understanding how they relate to each other — and why they are separated — is the foundation for building maintainable, scalable configurations.
+
+## Projects
+
+A **Project** is the top-level organizational container in layline.io. It holds everything you build: all Workflows, all Assets, all configurations specific to a processing scenario.
+
+You create and manage Projects in the **Configuration Center**. When you are ready to run, you deploy a Project — or a selection of its Workflows — to a **Reactive Cluster**.
+
+<Note>
+  A Project itself is not what gets deployed. A Deployment is a defined subset of a Project's Workflows, Environment Assets, and Secret Assets. It is entirely possible to deploy only some Workflows from a Project to a given cluster.
+</Note>
+
+### Creating and managing Projects
+
+The Configuration Center provides three ways to work with Projects:
+
+<AccordionGroup>
+  <Accordion title="Create a new Project">
+    Click **CREATE** in the Project toolbar and provide a name, description, and a directory path on the Configuration Server's filesystem where the Project will be stored. On successful creation, the Project opens automatically in the Asset View.
+  </Accordion>
+  <Accordion title="Import a Project from a directory">
+    If a Project directory already exists on disk but is not known to layline.io, use **OPEN → ADD EXISTING PROJECT** and provide the absolute path. This is useful when receiving a Project from a colleague or restoring from backup.
+  </Accordion>
+  <Accordion title="Import a Project from a zip archive">
+    Projects can be exported as zip archives. Use **OPEN → ADD PROJECT FROM ZIP ARCHIVE** to import one, providing a name, description, version, and target storage path.
+  </Accordion>
+</AccordionGroup>
+
+<Warning>
+  Removing a Project from layline.io does not delete it from disk. Due to browser restrictions, the Configuration Center can only de-register a Project. To physically delete the Project files, use your operating system.
+</Warning>
+
+---
+
+## Assets
+
+**Assets** are the reusable building blocks of layline.io. An Asset captures a specific piece of configuration — a data format definition, a network connection, a processing step — independently of any particular Workflow.
+
+This separation is intentional: because Assets are defined outside of Workflows, the same Asset can be used in multiple Workflows without duplication. If you have two Workflows that write to the same Kafka topic, both can reference a single configured Output Processor Asset.
+
+### What makes Assets powerful
+
+<CardGroup cols={2}>
+  <Card title="Reusability" icon="recycle">
+    One Asset can be referenced by multiple Workflows. Changes to a shared Asset propagate to every Workflow that uses it.
+  </Card>
+  <Card title="Inheritance" icon="code-branch">
+    A child Asset can derive from a parent Asset of the same class and type. Children inherit all parent settings, and individual parameters can be overridden at the child level.
+  </Card>
+  <Card title="Explicit dependencies" icon="link">
+    Assets depend on other Assets to function. An Input Processor requires both a Format Asset and a Source Asset. Understanding these dependency chains is essential to building valid configurations.
+  </Card>
+  <Card title="Independent definition" icon="cube">
+    Assets can be defined before you know which Workflow will use them. Build a library of reusable components, then wire them into Workflows as needed.
+  </Card>
+</CardGroup>
+
+### Asset inheritance in practice
+
+When you have many Assets of the same kind — for example, multiple FTP Source Assets pointing to different directories on the same server — inheritance eliminates redundancy. Define a parent FTP Source Asset with the shared server settings. Create child Assets that inherit from the parent and override only the directory path. If the server address changes, update the parent once and all children reflect the change automatically.
+
+In the Configuration Center, inherited properties appear in orange. A property overridden in a child appears in black with an arrow control that resets it to the parent's value.
+
+### Asset classes and types
+
+Assets are organized into **Asset Classes**, each representing a category of functionality. Within each class, specific **Asset Types** represent concrete implementations.
+
+| Asset class | Role |
+|---|---|
+| **Workflows** | Workflows are themselves an Asset class and can be referenced and configured like other Assets |
+| **Formats** | Define data structure — how messages are read, parsed, and written |
+| **Connections** | Connectivity parameters for external systems |
+| **Services** | Shared service definitions, such as database queries reusable across multiple Processors |
+| **Sources** | Technical parameters for reading data in (FTP, S3, Kafka, File System, etc.) |
+| **Sinks** | Technical parameters for writing data out (the counterpart to Sources) |
+| **Input Processors** | Combine a Source and a Format to read data into a Workflow |
+| **Output Processors** | Combine a Sink and a Format to write data out of a Workflow |
+| **Flow Processors** | Transform, route, enrich, or filter data between input and output |
+| **Resources** | Environment variables and other Project-wide resource definitions |
+| **Extensions** | Assets tied to third-party integrations (for example, Prometheus) |
+
+Within each class, specific types provide the concrete implementations. For example, the **Formats** class includes: ASN.1, Data Dictionary, Generic, HTTP, and XML. The **Sources** class includes: File System, FTP, S3, Kafka, and more.
+
+---
+
+## Workflows
+
+A **Workflow** is the core unit of execution in layline.io. It defines how data flows from a single input source through a series of processing steps to one or more outputs.
+
+```mermaid
+flowchart LR
+    A[Input Processor] --> B[Flow Processor]
+    B --> C[Flow Processor]
+    C --> D[Output Processor A]
+    C --> E[Output Processor B]
+```
+
+### Anatomy of a Workflow
+
+A Workflow is assembled from **Processor Instances**, each of which is an instantiation of an Asset (or a standalone configuration if you choose not to create a reusable Asset for it).
+
+| Processor type | Role | Cardinality per Workflow |
+|---|---|---|
+| **Input Processor** | Reads from a Source Asset; drives the data flow | Exactly one |
+| **Flow Processor** | Transforms, routes, enriches, or filters messages | Zero or more |
+| **Output Processor** | Writes to a Sink Asset | One or more |
+
+<Warning>
+  Each Workflow has exactly **one Input Processor**. The Input Processor is the driving force of the Workflow — it reads from its source and pushes data into the processing graph. While a Workflow can have many Flow and Output Processors, this single-input constraint is fundamental to the model.
+</Warning>
+
+### Adding Processors to a Workflow
+
+When you add a Processor to a Workflow canvas, layline.io offers three creation modes:
+
+<Tabs>
+  <Tab title="Create without an Asset">
+    The Processor is created directly in the Workflow with no associated global Asset. Its configuration exists only within this Workflow and cannot be reused elsewhere.
+
+    **When to use:** The configuration is unique to this Workflow and you do not plan to reuse it.
+  </Tab>
+  <Tab title="Create with a new Asset">
+    A new Asset is created alongside the Processor. The Processor is based on this Asset. You will find the Asset in the Asset View and can reference it from other Processors in the future.
+
+    **When to use:** You anticipate reusing this configuration in the same or another Workflow.
+  </Tab>
+  <Tab title="Create based on an existing Asset">
+    The new Processor inherits its configuration from an Asset you have already defined. You can optionally override individual parameters in the Processor instance.
+
+    **When to use:** You have a configured Asset that fits this Processor's role, with or without minor adjustments.
+  </Tab>
+</Tabs>
+
+### A Workflow requires Formats, Sources, and Sinks
+
+A Workflow that has Processors on its canvas is not yet complete. The Processors need to know:
+
+1. **Where to read from / write to** — defined by Source and Sink Assets assigned to Input and Output Processors
+2. **What the data looks like** — defined by Format Assets assigned to Input and Output Processors
+
+Without these assignments, the Workflow cannot process data. This dependency chain — Format + Source → Input Processor → Flow Processors → Output Processor → Format + Sink — is the structural backbone of every Workflow in layline.io.
+
+---
+
+## Deployments
+
+Designing a Workflow in the Configuration Center does not run it. You must **deploy** it to a **Reactive Cluster**.
+
+A **Deployment** is a defined package containing:
+
+- One or more selected Workflows
+- Environment Assets (environment-specific parameters)
+- Secret Assets (passwords, credentials, etc.)
+- Extension configurations (for example, Prometheus settings)
+
+<Steps>
+  <Step title="Create a Cluster Asset">
+    Define a **Cluster Asset** that specifies the Reactive Engine endpoint(s) able to receive a Deployment. You only need to list nodes that can accept the initial deployment — the Engine handles propagation to the rest of the cluster automatically.
+  </Step>
+  <Step title="Create an Engine Configuration Asset">
+    An **Engine Configuration Asset** (also called a Deployment configuration) specifies which Workflows, Environments, Secrets, and Extensions to package together. The **Tag** field uniquely identifies this Deployment on the target Cluster; duplicate tags are rejected.
+  </Step>
+  <Step title="Deploy to the Cluster">
+    Execute the Deployment from the Configuration Center. The system compiles the selected Assets and their dependencies, then sends the package to one Reactive Engine in the target Cluster. That Engine activates the Workflows and propagates the Deployment to all other members.
+  </Step>
+</Steps>
+
+<Tip>
+  You can also deploy to a file instead of directly to a Cluster. This produces a JSON archive you can transfer to a Cluster outside the current network, or share with another team for their environment.
+</Tip>
+
+### How Deployments propagate in a cluster
+
+When a Deployment reaches the first Reactive Engine in a cluster, that Engine automatically distributes it to every other Engine in the same logical cluster. You do not need to send the Deployment to each node individually — this happens as part of the platform's built-in cluster coordination.
+
+---
+
+## How it all fits together
+
+<CardGroup cols={2}>
+  <Card title="Project" icon="folder-open">
+    The organizational container. Holds all Assets and Workflows for a given processing scenario.
+  </Card>
+  <Card title="Assets" icon="cube">
+    Reusable, independently defined building blocks. Formats, connections, sources, sinks, processors, services, and more. Support inheritance and cross-Workflow sharing.
+  </Card>
+  <Card title="Workflows" icon="diagram-project">
+    The execution units. Each Workflow connects one Input Processor, any number of Flow Processors, and one or more Output Processors. A Project can contain many Workflows.
+  </Card>
+  <Card title="Deployment" icon="rocket">
+    A package of selected Workflows and supporting Assets sent to a Reactive Cluster for activation. The boundary between configuration and execution.
+  </Card>
+</CardGroup>
+
+```mermaid
+graph TD
+    P[Project]
+    P -->|contains all Asset Classes| A[Assets<br/>Formats · Connections · Services<br/>Sources · Sinks · Input Processors<br/>Flow Processors · Output Processors<br/>Resources · Extensions]
+    P --> W[Workflows]
+    A -->|used by| W
+    W -->|one or more, plus Environment and Secret Assets| D[Deployment]
+    D -->|deployed to| RC[Reactive Cluster<br/>One or more Reactive Engines]
+```
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Data formats and the data dictionary" icon="book" href="/concept/data-dictionary">
+    Learn how Format Assets combine into a unified internal data model at runtime.
+  </Card>
+  <Card title="Architecture overview" icon="diagram-project" href="/concept/architecture-overview">
+    Revisit how the Configuration Server, Configuration Center, and Reactive Engine interact.
+  </Card>
+</CardGroup>

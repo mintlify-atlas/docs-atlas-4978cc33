@@ -1,0 +1,72 @@
+---
+title: "layline.io at a Glance: Event Processing Platform"
+description: "Learn what layline.io is, what problems it solves, and how its three core components work together to process event data at scale."
+---
+
+layline.io is an opinionated event data processor. It wraps the power of reactive stream management in a framework that makes setup, deployment, and monitoring of large-scale event data processing easy and straightforward — without requiring custom code for infrastructure. Instead of building plumbing, you design workflows visually, apply business logic using JavaScript or Python, and let layline.io handle execution, parallelism, fault tolerance, and monitoring.
+
+## What problem does it solve?
+
+Building reliable, scalable data pipelines is hard. Teams spend months creating and maintaining custom infrastructure code to move, transform, and react to data. When requirements change or volume spikes, that code becomes a liability.
+
+layline.io changes this: instead of writing infrastructure, you design workflows visually, connect your systems using built-in assets, and apply business logic using JavaScript or Python. layline.io handles execution, parallelism, fault tolerance, and monitoring.
+
+## What you can build
+
+<CardGroup cols={2}>
+  <Card title="Real-time event processing" icon="bolt">
+    React to events from Kafka, message queues, or file streams as they arrive.
+  </Card>
+  <Card title="Batch data pipelines" icon="layer-group">
+    Process large volumes of structured or semi-structured data on a schedule or trigger.
+  </Card>
+  <Card title="Data transformation" icon="arrows-rotate">
+    Normalize, enrich, map, and filter data using built-in processors or custom scripts.
+  </Card>
+  <Card title="Multi-output routing" icon="code-branch">
+    Split and route data to multiple destinations based on content or rules.
+  </Card>
+  <Card title="System integration" icon="plug">
+    Connect databases, file systems, Kafka, SFTP/FTP, and more using pre-built connectors.
+  </Card>
+</CardGroup>
+
+## How it works
+
+layline.io has three main components that work together as a control plane and execution plane.
+
+```mermaid
+graph TD
+    A[Configuration Center] --- B[Configuration Server]
+    A --- C[Reactive Engine / Cluster]
+    B --- C
+```
+
+**Configuration Server** is the control plane. It hosts the Configuration Center, manages project storage, and provides configuration support services.
+
+**Configuration Center** is the browser-based UI where you design workflows, configure assets, deploy projects, and monitor running clusters.
+
+**Reactive Engine** is the execution engine. It runs your workflows with high throughput and low latency and scales horizontally across a cluster of nodes.
+
+Projects you design in the Configuration Center are stored by the Configuration Server, then deployed to one or more Reactive Engines. The engines execute your workflows, process data, and report status back to the Configuration Center for monitoring.
+
+<Note>
+  This page gives you the 60-second picture. For the full story — including motivation, design philosophy, and feature overview — see the Concepts section.
+</Note>
+
+## Ready to go deeper?
+
+<CardGroup cols={2}>
+  <Card title="Core concepts in 5 minutes" icon="book-open" href="/quickstart/core-concepts">
+    Understand Projects, Assets, Workflows, and Deployment before you build.
+  </Card>
+  <Card title="Install locally" icon="computer" href="/quickstart/install-local">
+    Full installation on Windows, macOS, or Linux.
+  </Card>
+  <Card title="Run via Docker" icon="docker" href="/quickstart/install-docker">
+    Get up and running quickly with a pre-configured image.
+  </Card>
+  <Card title="Build your first workflow" icon="play" href="/quickstart/first-workflow">
+    Walk through a complete end-to-end example.
+  </Card>
+</CardGroup>

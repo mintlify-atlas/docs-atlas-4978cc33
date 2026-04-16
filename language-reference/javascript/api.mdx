@@ -1,0 +1,605 @@
+---
+title: "JavaScript API Reference for layline.io Processors"
+description: "Complete reference for built-in classes and global variables in a layline.io JavaScript Asset: Message, Stream, Processor, DataDictionary, Metrics, and more."
+---
+
+Every script running inside a layline.io JavaScript Asset has access to a set of pre-instantiated global objects and classes. You do not import or instantiate these yourself — they are injected automatically by the runtime. This page documents each one with its real type signatures extracted from the layline.io API source.
+
+<Note>
+All code examples on this page come directly from the layline.io source repository. Type annotations follow the GraalVM/Java interop conventions used by the engine. Java-native types (such as `BigInteger`, `Long`, `BigDecimal`) are returned by the typed accessor methods and must be handled with care to avoid implicit JS conversion loss.
+</Note>
+
+## Global variables
+
+These objects are always in scope in any script. You never declare them.
+
+| Variable | Type | Description |
+|---|---|---|
+| `message` | `Message` | The event currently being processed (available inside lifecycle hooks). |
+| `stream` | `Stream` | The active stream — use it to emit messages, log, request rollback/retry. |
+| `processor` | `Processor` | The JavaScript Asset instance — get output ports, arguments, and log. |
+| `dataDictionary` | `DataDictionary` | Access the project data dictionary and create messages from types. |
+| `metrics` | `Metrics` | Access named counters for operational observability. |
+| `statusRegistry` | `StatusRegistry` | Look up status codes registered in a Status Definition Asset. |
+| `services` | `object` | Namespace for Service Assets mapped to this processor (e.g., `services.MyDBService`). |
+
+---
+
+## JavaScriptProcessor — lifecycle hooks
+
+`JavaScriptProcessor` is not a class you instantiate; it describes the exported hook functions that layline.io calls automatically. Implement only the hooks your script requires.
+
+<AccordionGroup>
+  <Accordion title="onInit(): void">
+    Called once when the processor starts, after global-scope evaluation. Use it for one-time initialization such as acquiring service connections or fetching reference data.
+
+    ```javascript
+    export function onInit() {
+        OUTPUT_PORT = processor.getOutputPort('Output');
+        connection = services.MyDBService.openConnection();
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="onStreamStart(): void">
+    Called at the beginning of each new stream. Reset per-stream state here.
+
+    ```javascript
+    export function onStreamStart() {
+        streamId = stream.getId();
+        fileName = stream.getName();
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="onPullMessage(): void">
+    Called when a downstream processor signals it is ready for the next message. Implement this only when your processor generates messages that are not a direct 1:1 response to an inbound event (for example, when draining a queue after accumulating a full stream).
+
+    ```javascript
+    export function onPullMessage() {
+        let msg = null;
+        if (streamComplete) {
+            msg = queue.ReadMessage();
+            if (msg) {
+                stream.emit(msg, MY_OUTPUT_PORT);
+            }
+        }
+        if (!msg) {
+            queue.closeConnection();
+            queue = null;
+        }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="onMessage(): void">
+    The most commonly implemented hook. Called every time an upstream processor delivers a message. Use `message` (global) to access the event and `stream.emit()` to forward it.
+
+    ```javascript
+    const OUTPUT_PORT = processor.getOutputPort('MyOutput');
+
+    export function onMessage() {
+        if (message.typeName === 'Header') {
+            // pass through
+        } else if (message.typeName === 'Trailer') {
+            // handle trailer
+        } else if (message.typeName === 'Detail') {
+            handleDetail();
+        }
+        stream.emit(message, OUTPUT_PORT);
+    }
+
+    function handleDetail() {
+        // custom logic
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="onStreamEnd(): void">
+    Called when the current stream finishes. Emit trailer records or log summaries here.
+
+    ```javascript
+    export function onStreamEnd() {
+        if (numCustomerDataNotFound > 0) {
+            stream.logInfo(numCustomerDataNotFound + ' customers could not be found in the database.');
+        }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="onPrepareCommit(): void">
+    Called just before the stream is committed. Make any final preparations, including emitting messages.
+
+    ```javascript
+    export function onPrepareCommit() {
+        WriteAllRejectErrors();
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="onCommit(): void">
+    Called when the stream commit succeeds. Finalize external side effects such as committing a database transaction.
+
+    ```javascript
+    export function onCommit() {
+        if (connection) {
+            connection.commitTransaction();
+            connection.closeConnection();
+            connection = null;
+        }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="onRollback(): void">
+    Called when the stream is rolled back. Undo any external side effects.
+
+    ```javascript
+    export function onRollback() {
+        if (connection) {
+            try {
+                connection.rollbackTransaction();
+                connection.closeConnection();
+            } catch (err) {
+            } finally {
+                connection = null;
+            }
+        }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="onPrepareRetry(): void">
+    Called when the stream is about to be retried. Clean up and reset state for the upcoming retry pass.
+
+    ```javascript
+    export function onPrepareRetry() {
+        if (connection) {
+            try {
+                connection.rollbackTransaction();
+                connection.closeConnection();
+            } catch (err) {
+            } finally {
+                connection = null;
+            }
+        }
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Message
+
+Events traversing layline.io Workflows are represented as `Message` instances. The global `message` variable holds the currently active message inside lifecycle hooks.
+
+### Properties
+
+| Property | Type | Description |
+|---|---|---|
+| `data` | `object` | Nested data object mirroring the data dictionary structure for this message type. |
+| `id` | `string` | Unique identifier (consecutive number, e.g. `"1"`, `"1.1"` for clones). |
+| `typeName` | `string` | Name of the data dictionary type this message represents. |
+
+### Type checking
+
+```javascript
+// By typeName string
+if (message.typeName === 'Detail') { /* ... */ }
+
+// By data dictionary entity
+const MY_RECORD = dataDictionary.type.MyFormat.Detail;
+if (message.is(MY_RECORD)) { /* ... */ }
+
+// Check whether a structure exists within the message
+if (message.exists(dataDictionary.type.MyFormat.Detail)) { /* ... */ }
+```
+
+### Reading typed values
+
+When you need a Java-typed value from a field, use the typed accessors. Direct property access via `message.data.Field` returns a JavaScript-compatible value for most cases.
+
+| Method | Signature | Description |
+|---|---|---|
+| `getString` | `(entity: DataDictionaryEntity): String` | Returns a string field value. |
+| `getInt` | `(entity: DataDictionaryEntity): Integer` | Returns a Java Integer. |
+| `getLong` | `(entity: DataDictionaryEntity): Long` | Returns a Java Long. |
+| `getDouble` | `(entity: DataDictionaryEntity): Double` | Returns a Java Double. |
+| `getDecimal` | `(entity: DataDictionaryEntity): BigDecimal` | Returns a Java BigDecimal. |
+| `getBigInteger` | `(entity: DataDictionaryEntity): Uint8Array` | Returns a Java BigInteger. |
+| `getBoolean` | `(entity: DataDictionaryEntity): boolean` | Returns a boolean. |
+| `getByte` | `(entity: DataDictionaryEntity): Byte` | Returns a Java Byte. |
+| `getByteString` | `(entity: DataDictionaryEntity): ByteString` | Returns a Java ByteString. |
+| `getCharacter` | `(entity: DataDictionaryEntity): Character` | Returns a Java Character. |
+| `getDate` | `(entity: DataDictionaryEntity): LocalDate` | Returns a `LocalDate` (ISO-8601 date without time). |
+| `getDateTime` | `(entity: DataDictionaryEntity): DateTime` | Returns a `DateTime` with UTC offset. |
+| `getObject` | `(entity: DataDictionaryEntity): Object` | Returns a generic object. |
+
+```javascript
+const dt = message.getDateTime(dataDictionary.type.Detail.CSV.TIMESTAMP);
+const amount = message.getDecimal(dataDictionary.type.Detail.CSV.AMOUNT);
+const recordType = message.getString(dataDictionary.type.Detail.CSV.RECORD_TYPE);
+```
+
+<Warning>
+`getBigInteger`, `getByte`, `getDecimal`, `getDouble`, `getInt`, and `getLong` return Java native types. Avoid using JavaScript arithmetic operators directly on them — use the `.equals()` method or explicit conversion to prevent silent precision loss.
+</Warning>
+
+### Writing typed values
+
+```javascript
+message.setString(dataDictionary.type.Detail.CSV.FIELD, "XYZ");
+// Equivalent shorthand for strings:
+message.data.CSV.FIELD = "XYZ";
+
+message.setInt(dataDictionary.type.Detail.CSV.COUNT, 42);
+message.setDecimal(dataDictionary.type.Detail.CSV.PRICE, 123.45);
+message.setDateTime(dataDictionary.type.Detail.CSV.TIMESTAMP, "2022-12-03T10:15:30+01:00");
+message.setBoolean(dataDictionary.type.Detail.CSV.IS_ACTIVE, true);
+```
+
+### Status management
+
+Status objects carry error and warning metadata attached to a message. Statuses are defined in a **Resource Status Definition Asset**.
+
+```javascript
+const VENDOR = Status.getVendorByName('MyVendorLongName');
+
+// Attach a status (also logs to the stream log by default)
+message.addStatus(Severity.ERROR, Status.create(VENDOR, 'ILLEGAL_MEASUREMENT', m));
+
+// Check if any error statuses are attached
+const hasErrors = message.hasStatusAttached(Severity.ERROR);
+
+// Find all error statuses
+const errors = message.findStatus(Severity.ERROR);
+errors.forEach(s => stream.logError('Error: ' + s.message));
+
+// Count statuses
+const count = message.numStatusAttached();
+```
+
+### Other message methods
+
+```javascript
+// Clone a message (creates a new independent copy)
+const cloned = message.clone();
+
+// Compute a CRC-64 checksum over a part of the message
+const checksum = message.getCrc64(message.data.CSV);
+
+// Compute an MD5 digest (full message)
+const digest = message.getMessageDigest("MD5", true);
+
+// Compute a digest over specific fields only
+const partialDigest = message.getMessageDigest("MD5", true, [
+    dataDictionary.type.Detail.CSV.LAST_NAME,
+    dataDictionary.type.Detail.CSV.FIRST_NAME
+]);
+
+// Serialize to JSON string
+const json = message.toJson();
+
+// Pack to memory-efficient format (useful for large queues)
+const packed = message.pack();
+const unpacked = packed.unpack();
+
+// Acknowledge processing (SQS: deletes message; Kafka: commits offset)
+message.commit();
+```
+
+---
+
+## Stream
+
+The `stream` global represents the stream currently being processed. It is the primary object for emitting messages, logging, and controlling stream flow.
+
+### Properties
+
+| Property | Type | Description |
+|---|---|---|
+| `stream.id` | `string` | UUID v4 uniquely identifying this stream. |
+| `stream.name` | `string` | Stream name (file name for file sources). Same as `stream.getName()`. |
+| `stream.originalName` | `string` | Stream name including configured prefix and suffix. |
+| `stream.path` | `string` | Path of the stream. |
+| `stream.prefix` | `string` | Detected prefix of the stream name. |
+| `stream.suffix` | `string` | Detected suffix of the stream name. |
+
+### Emitting messages
+
+```javascript
+// Get the output port at initialization time
+const OUTPUT_PORT = processor.getOutputPort('Output');
+
+// Emit a message to that port
+stream.emit(message, OUTPUT_PORT);
+```
+
+<Note>
+Once a message is emitted, its context is transferred to the downstream processor. If you need to send the same message to multiple ports, clone it first and emit the clone to the second port.
+</Note>
+
+### Logging
+
+```javascript
+stream.logInfo('Processing record: ' + message.data.IOT.DEVICE_ID);
+stream.logWarning('Unexpected value: ' + val);
+stream.logError('Failed to enrich record: ' + reason);
+stream.logFatal('Unrecoverable error encountered.');
+```
+
+### Stream control
+
+```javascript
+// Request a rollback with a descriptive status
+stream.requestRollback(Status.create(VENDOR, 'SEQ_NUMBER_UNKNOWN', seq));
+
+// Request a retry after 30 seconds
+stream.requestRetry(Status.create(VENDOR, 'DB_NOT_AVAILABLE'), 30000);
+```
+
+### Stream metadata
+
+```javascript
+// Access stream-type-specific metadata (Kafka, S3, File, etc.)
+const meta = stream.getMetadata();
+// For a Kafka stream: meta.data.GroupId, meta.data.Topic, meta.data.Partition
+// For a file stream: meta.data.Path, meta.data.Size, meta.data.LastModified
+```
+
+### Controlling output names and paths
+
+```javascript
+// Rename the output file / stream
+stream.setOutputName('processed-output.csv');
+stream.setOutputPath('/data/processed/');
+
+// For error paths
+stream.setErrorName('error-output.csv');
+stream.setErrorPath('/data/errors/');
+
+// Chain calls
+stream.setDoneName('archive.csv').setDonePath('/data/archive/');
+
+// Target a specific downstream processor
+stream.setProcessorOutputName('FileOutput', 'result.csv');
+stream.setProcessorOutputPath('FileOutput', '/data/results/');
+```
+
+---
+
+## Processor
+
+The `processor` global exposes the current JavaScript Asset's identity, configuration arguments, output ports, and a processor-scoped log.
+
+```javascript
+// Get the processor name
+const name = processor.getName();
+
+// Retrieve output port by name
+const OUTPUT_PORT = processor.getOutputPort('Output');
+
+// Access configured arguments (JSON object set in the UI)
+const args = processor.getArguments();
+const threshold = args.threshold;
+
+// Expand macros (environment variables, etc.)
+const username = processor.expandString('${lay:USERNAME}');
+
+// Processor-level logging
+processor.logInfo('Processor started');
+processor.logWarning('Fallback mode active');
+processor.logError('Unable to connect to service');
+processor.logFatal('Processor cannot continue');
+```
+
+---
+
+## DataDictionary
+
+The `dataDictionary` global provides access to the compiled data dictionary for your Project and allows you to create new messages based on dictionary types.
+
+```javascript
+// Navigate to a type
+const detailType = dataDictionary.type.MyFormat.Detail;
+
+// Create a new message from a dictionary type
+const headerMsg = dataDictionary.createMessage(dataDictionary.type.Header);
+headerMsg.data.PRODUCT = {
+    RECORD_TYPE: "H",
+    FILENAME: stream.getName()
+};
+stream.emit(headerMsg, OUTPUT_PORT);
+
+// Create and populate a detail message
+const detailMsg = dataDictionary.createMessage(dataDictionary.type.Detail);
+detailMsg.data.PRODUCT = {
+    RECORD_TYPE: "D",
+    ID: message.data.Id,
+    CODE: message.data.Code,
+    NAME: message.data.Name,
+    CATEGORY: message.data.Category,
+    PRICE: message.data.Price
+};
+stream.emit(detailMsg, OUTPUT_PORT);
+```
+
+---
+
+## Status and Vendor
+
+`Status` is a static class for creating status objects defined in a **Resource Status Definition Asset**.
+
+```javascript
+// Resolve a vendor by name
+const VENDOR = Status.getVendorByName('MyVendorLongName');
+
+// Resolve by ID or short name
+const V2 = Status.getVendorById(1);
+const V3 = Status.getVendorByShortName('MVL');
+
+// Create a Status (placeholders %1, %2 filled by extra args)
+const status = Status.create(VENDOR, 'ILLEGAL_VALUE', 'LastName', 'Putin');
+// Message becomes: "Field with name 'LastName' contains illegal value 'Putin'."
+
+// Attach to a message
+message.addStatus(Severity.ERROR, status);
+
+// Use for rollback
+stream.requestRollback(Status.create(VENDOR, 'SEQ_NUMBER_UNKNOWN', seq));
+```
+
+### Status properties
+
+| Property | Type | Description |
+|---|---|---|
+| `status.code` | `number` | Numeric code assigned in the Status Definition Asset. |
+| `status.message` | `string` | Raw message template (placeholders not filled). |
+| `status.parameters` | `string[]` | Array of parameter values used to fill placeholders. |
+| `status.vendor` | `Vendor` | The Vendor this status belongs to. |
+| `status.vendorId` | `number` | Numeric ID of the vendor. |
+| `status.subStatus` | `Status[]` | Child statuses attached to this status. |
+
+---
+
+## Connection
+
+When a Service Asset is assigned to a JavaScript Asset, it is accessible through `services.<ServiceName>`. For services that support explicit connection management (such as the JDBC Service), you acquire a `Connection` object.
+
+```javascript
+let connection = null;
+
+export function onStreamStart() {
+    if (!connection) {
+        connection = services.MyDBService.openConnection();
+    }
+    connection.beginTransaction();
+}
+
+export function onMessage() {
+    const result = connection.MyInsert({
+        DeviceID: message.data.IOT.DEVICE_ID,
+        Measurement: message.data.IOT.MEASUREMENT,
+        Timestamp: message.data.IOT.TIMESTAMP
+    });
+}
+
+export function onCommit() {
+    if (connection) {
+        connection.commitTransaction();
+        connection.closeConnection();
+        connection = null;
+    }
+}
+
+export function onRollback() {
+    if (connection) {
+        try {
+            connection.rollbackTransaction();
+            connection.closeConnection();
+        } catch (err) {
+        } finally {
+            connection = null;
+        }
+    }
+}
+```
+
+| Method | Returns | Description |
+|---|---|---|
+| `connection.openConnection()` | `void` | Opens the connection. |
+| `connection.closeConnection()` | `void` | Closes the connection. Always do this after use. |
+| `connection.beginTransaction()` | `void` | Starts a transaction (for transactional services). |
+| `connection.commitTransaction()` | `void` | Commits the current transaction. |
+| `connection.rollbackTransaction()` | `void` | Rolls back the current transaction. |
+| `connection.FUNCTION_NAME(message)` | `Message` | Invokes a named service function, passing a message or JSON object. Returns a `Message`. |
+
+<Warning>
+Always set `connection = null` after calling `closeConnection()`. Failing to do so leaks the connection object.
+</Warning>
+
+---
+
+## Metrics
+
+Use `metrics` to increment or decrement named counters for operational observability.
+
+```javascript
+const signalCount = metrics.getCounter('Counter.Signals.*.MyCounter');
+
+signalCount.increment();  // +1
+signalCount.decrement();  // -1
+```
+
+---
+
+## StringUtils
+
+Static utility class for common string operations.
+
+```javascript
+// Base64 encode/decode
+const encoded = StringUtils.base64Encode(new Uint8Array([72, 101, 108, 108, 111]));
+// "SGVsbG8="
+const decoded = StringUtils.base64Decode("SGVsbG8=");
+
+// Byte-string conversion
+const bytes = StringUtils.toBytes("Hello", "UTF-8");
+const str   = StringUtils.fromBytes(bytes, "UTF-8");
+
+// Null/blank/empty checks
+StringUtils.isNullOrBlank(null);      // true
+StringUtils.isNullOrBlank("  ");      // true
+StringUtils.isNullOrEmpty("");        // true
+StringUtils.isNullOrEmpty(" ");       // false
+
+// Numeric check
+StringUtils.isNumeric("123");         // true
+StringUtils.isNumeric("12.3");        // false
+```
+
+---
+
+## Class overview
+
+The full set of classes available in the layline.io JavaScript API is listed below for reference.
+
+<CardGroup cols={2}>
+  <Card title="Message" icon="envelope">
+    The event being processed. Access and mutate field values, attach statuses, clone, pack.
+  </Card>
+  <Card title="Stream" icon="arrow-right-arrow-left">
+    The active stream. Emit messages, log, request rollback/retry, rename output.
+  </Card>
+  <Card title="Processor" icon="gear">
+    The JavaScript Asset instance. Get output ports, arguments, and log at processor level.
+  </Card>
+  <Card title="DataDictionary" icon="book">
+    Navigate the project's data dictionary and create typed messages from dictionary entries.
+  </Card>
+  <Card title="Status / Vendor" icon="triangle-exclamation">
+    Create, attach, and query status objects. Status codes are defined in a Status Definition Asset.
+  </Card>
+  <Card title="Connection" icon="database">
+    Explicit connection handle for transactional service access (JDBC and similar services).
+  </Card>
+  <Card title="StringUtils" icon="font">
+    Static helpers for Base64, byte conversion, and null/blank/numeric checks.
+  </Card>
+  <Card title="Metrics / Counter" icon="chart-bar">
+    Named counters for tracking operational metrics within a running Workflow.
+  </Card>
+  <Card title="DateTime / LocalDate / Duration" icon="clock">
+    Java-backed temporal types for date-time arithmetic and formatting.
+  </Card>
+  <Card title="Arith64" icon="calculator">
+    64-bit integer arithmetic helpers for working with Java Long values safely.
+  </Card>
+  <Card title="CompressionUtils" icon="file-zipper">
+    Compress and decompress byte arrays within message-processing scripts.
+  </Card>
+  <Card title="Email" icon="at">
+    Send email messages from within a script using a configured Email Service.
+  </Card>
+</CardGroup>

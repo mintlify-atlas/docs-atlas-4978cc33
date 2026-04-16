@@ -1,0 +1,178 @@
+---
+title: "Engine State: Live View of Running Workflows"
+description: "Inspect the real-time runtime state of every deployed asset — workflows, services, connections, sources, sinks, formats, resources, and extensions."
+---
+
+The Engine State tab is the live runtime dashboard for your layline.io cluster. While the Cluster section shows you infrastructure health — nodes, deployments, and controllers — Engine State shows you what is actually executing on that infrastructure right now. Every asset category that can be deployed and run appears here: workflows with their per-node instance counts, services and their health, connections to external systems, input sources, output sinks, format parsers, resource assets, and loaded extensions. Use Engine State to verify deployments are running as expected, debug issues by inspecting individual asset states, and monitor startup and shutdown progress.
+
+## Engine summary toolbar
+
+At the top of the Engine State tab, the **Engine Summary** toolbar gives you an instant health overview across every asset category. Each button represents one category and shows a visual status indicator:
+
+- A **green checkmark** means everything in that category is healthy
+- A **red exclamation mark** means one or more assets in that category have errors or failures
+
+The toolbar covers these categories:
+
+| Category | What it monitors |
+|----------|-----------------|
+| **Workflows** | Overall health of all running workflow instances |
+| **Services** | Health of all services (Timer, HTTP, JDBC, and others) |
+| **Sources** | Status of all input sources |
+| **Sinks** | Status of all output sinks |
+| **Connections** | Health of all connection assets |
+| **Formats** | State of format parsers and serializers |
+| **Resources** | Availability of resources (Data Dictionaries, Directories, etc.) |
+| **Extensions** | Health of loaded extensions (Prometheus, AWS, etc.) |
+
+Use the Engine Summary as your first stop when checking cluster health. If all buttons are green, the cluster is running smoothly. If any button shows red, click it or look in the left panel to find the specific asset requiring attention.
+
+Below the summary buttons, filter icons let you show only healthy assets, only assets with warnings or errors, or access display settings for the panel.
+
+## Layout
+
+The Engine State interface is divided into three panels that work together to let you drill from a high-level category view down to a specific asset instance on a specific node.
+
+### Left panel: asset categories
+
+The leftmost panel lists all asset categories in collapsible sections. Each category shows:
+
+- A summary icon indicating overall health (green = healthy, yellow = warning, red = error)
+- An expandable list of individual named assets within the category
+- Startup and shutdown state indicators where applicable
+
+For workflows specifically, a badge shows the total number of running instances across the entire cluster.
+
+### Middle panel: cluster nodes
+
+When you select an asset from the left panel, the middle panel shows all cluster nodes where that asset is running, along with per-node health indicators. For workflows, the middle panel also expands to show the individual processors within each workflow instance on each node. Click a node (or a specific processor for workflows) to load its detail in the right panel.
+
+### Right panel: detail view
+
+The right panel shows the detailed runtime state of the selected asset on the selected node. The content varies by asset type:
+
+| Asset type | Detail view shows |
+|------------|-----------------|
+| **Workflow** | Instance state, processor list, throughput metrics, and running instance counts |
+| **Processor** | Individual processor state, configuration, and metrics |
+| **Service** | Service-specific state including call counts and failure rates |
+| **Source / Sink** | Connection status, read/write positions, and error logs |
+| **Connection** | Connection health and pool status |
+| **Format** | Format-specific runtime information |
+| **Resource** | Resource configuration and current availability state |
+| **Extension** | Extension-specific runtime information |
+
+When viewing detailed state in the right panel, data continues to update in real time. Auto-refresh pauses when the tab is idle to reduce server load, and resumes when you interact with it.
+
+## Asset status indicators
+
+Every asset in the left panel displays an icon that reflects its current state:
+
+| Icon | Meaning |
+|------|---------|
+| Green check | Asset is healthy and running normally |
+| Red error | Asset has errors or failed to start |
+| Yellow warning | Asset has warnings or is in a transitional state |
+| Spinning icon | Asset is currently starting up |
+| Shutdown icon | Asset is shutting down |
+
+## Asset categories in detail
+
+<AccordionGroup>
+  <Accordion title="Workflows" icon="diagram-project">
+    The Workflows section shows every workflow that is part of the active deployment. For each workflow you can see the total number of running instances across the cluster, the nodes where instances are running, and the processors within each instance.
+
+    Selecting a specific processor in the middle panel loads its configuration, current state, and throughput metrics in the right panel. This is the primary tool for verifying that a workflow is processing data at the expected rate and that no processor is in an error state.
+
+    After deploying a new workflow, watch for the spinning startup icon next to the workflow name. Once all processors have started successfully the icon turns green.
+  </Accordion>
+  <Accordion title="Services" icon="gears">
+    Services are always-on components that provide capabilities to workflows — examples include Timer services (which trigger workflows on a schedule), HTTP services (which expose or consume HTTP endpoints), and JDBC services (which maintain database connections). The Services section shows the health of every service in the deployment and surfaces error states such as failed connections or misconfigured endpoints.
+  </Accordion>
+  <Accordion title="Connections" icon="plug">
+    The Connections section covers all connection assets — the reusable named connections to external systems such as databases, message brokers, and APIs. For each connection you can see whether it is healthy, the pool status (how many connections are available versus in use), and any error messages. Connection errors here typically indicate that an external system is unreachable or that credentials have expired.
+  </Accordion>
+  <Accordion title="Sources" icon="arrow-right-to-bracket">
+    Sources are the input side of every workflow — the assets that deliver data into a pipeline. Common source types include File, Kafka, HTTP, and similar connectors. The detail view for a source shows its current connection status, read positions (for ordered sources like Kafka), and any recent error logs. If data is not flowing into a workflow, the Sources section is the first place to check.
+  </Accordion>
+  <Accordion title="Sinks" icon="arrow-right-from-bracket">
+    Sinks are the output side of every workflow — the assets that write processed data to external systems. Common sink types include File, Kafka, S3, and similar connectors. The detail view shows the write status, the last successfully written record, and any error logs. If processed data is not appearing in downstream systems, start here.
+  </Accordion>
+  <Accordion title="Formats" icon="file-code">
+    Format assets define how raw bytes are parsed into structured messages (and how structured messages are serialized back to bytes). The Formats section in Engine State shows the runtime state of every format parser and serializer in the deployment — useful for diagnosing parsing errors or format mismatches between upstream producers and your pipeline.
+  </Accordion>
+  <Accordion title="Resources" icon="database">
+    Resources include Data Dictionaries and Directory assets that workflows reference at runtime. The Resources section shows whether each resource is available and correctly loaded. A missing or invalid resource will typically surface as an error on any workflow that depends on it.
+  </Accordion>
+  <Accordion title="Extensions" icon="puzzle-piece">
+    Extensions are optional integrations that add functionality to the runtime — examples include Prometheus (metrics export), AWS integrations, and similar add-ons. The Extensions section shows whether each loaded extension is healthy and operational. Extension errors can affect metrics collection, cloud service access, or other cross-cutting concerns.
+  </Accordion>
+</AccordionGroup>
+
+## Common tasks
+
+### Checking workflow health
+
+<Steps>
+  <Step title="Expand the Workflows section">
+    In the left panel, click **Workflows** to expand the category and see all deployed workflow names.
+  </Step>
+  <Step title="Identify unhealthy workflows">
+    Look for red error icons or yellow warning icons next to workflow names. Green checkmarks indicate healthy workflows.
+  </Step>
+  <Step title="Select the workflow">
+    Click the workflow name to load the middle panel showing all cluster nodes where it is running.
+  </Step>
+  <Step title="Drill into the node">
+    Click a specific node (or expand it to select a specific processor) to load the detail view in the right panel. Review the instance state, metrics, and any error messages.
+  </Step>
+</Steps>
+
+### Investigating a connection issue
+
+<Steps>
+  <Step title="Expand the Connections section">
+    Click **Connections** in the left panel to list all connection assets.
+  </Step>
+  <Step title="Identify the failing connection">
+    Look for connections with red error indicators.
+  </Step>
+  <Step title="Review the detail panel">
+    Select the connection and click through to the affected node. The right panel shows the error message, pool status, and last successful connection attempt. Use this information to determine whether the external system is unreachable, credentials have expired, or the connection pool is exhausted.
+  </Step>
+</Steps>
+
+### Monitoring startup after a deployment
+
+<Steps>
+  <Step title="Deploy and switch to Engine State">
+    After activating a new deployment in Cluster → Deployment Storage, navigate to the Engine State tab.
+  </Step>
+  <Step title="Watch the Workflows section">
+    Expand **Workflows**. New instances appear with spinning startup icons.
+  </Step>
+  <Step title="Confirm successful startup">
+    Icons change to green checkmarks when each workflow instance has started successfully. If any remain red after startup, click through to the processor detail to find the failure reason.
+  </Step>
+</Steps>
+
+### Filtering the asset list
+
+Use the **filter by name** input above the left panel to narrow the asset list to matching names. The category toggle icons below the Engine Summary let you show or hide specific asset categories. In the middle panel, you can filter cluster nodes to show only healthy nodes, only nodes with errors, or search by node name.
+
+## See also
+
+<CardGroup cols={2}>
+  <Card title="Cluster management" icon="server" href="/operations/cluster">
+    Infrastructure view — nodes, deployments, scheduler, and alarms.
+  </Card>
+  <Card title="Audit trail" icon="clock-rotate-left" href="/operations/audit-trail">
+    Historical record of workflow executions and stream events.
+  </Card>
+  <Card title="Operations overview" icon="circle-info" href="/operations/overview">
+    How Cluster, Engine State, and Audit Trail fit together.
+  </Card>
+  <Card title="Assets overview" icon="puzzle-piece" href="/assets/overview">
+    Design the workflows and assets that appear in Engine State.
+  </Card>
+</CardGroup>

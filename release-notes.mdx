@@ -1,0 +1,491 @@
+---
+title: "layline.io Release Notes and Migration Guide"
+description: "Full changelog and migration instructions for layline.io. Covers new features and bug fixes from v0.9.0 through v1.0.7, plus the v1.x to v2.0 migration guide."
+---
+
+layline.io follows a continuous release cadence across both the Configuration Center (SPA) and the Reactive Engine (SERVER). This page lists all notable changes by version, along with step-by-step instructions for migrating from v1.x to v2.0.
+
+## Migrating from v1.x to v2.0
+
+Version 2.0 introduces several architectural changes that require manual configuration updates before you upgrade. Review each section below and apply the changes that apply to your environment.
+
+### Akka to Pekko switch
+
+layline.io switched its actor framework from Akka to Pekko. This affects the `application.conf` files for both the Config Server and all Reactive Engines. You must update these files before running v2.0.
+
+Locate your `application.conf` files in the `.layline` directory for your operating system:
+
+<Tabs>
+  <Tab title="Linux">
+    ```text
+    $HOME/.layline/
+    ```
+  </Tab>
+  <Tab title="macOS">
+    ```bash
+    /Users/<username>/.layline/
+    ```
+  </Tab>
+  <Tab title="Windows">
+    ```bash
+    C:\Users\<username>\.layline
+    ```
+  </Tab>
+</Tabs>
+
+#### Config Server
+
+<Steps>
+  <Step title="Open the Config Server configuration">
+    Find `application.conf` inside the `config-server` subfolder of your `.layline` directory.
+  </Step>
+  <Step title="Rename the akka block to pekko">
+    Change the top-level `akka` key to `pekko` throughout the file.
+  </Step>
+  <Step title="Rename the persistence section">
+    Change `akka-persistence-jdbc` to `pekko-persistence-jdbc`.
+
+    ```bash
+    # BEFORE
+    akka {
+      persistence {
+        journal { plugin = "jdbc-journal" }
+        snapshot-store { plugin = "jdbc-snapshot-store" }
+      }
+    }
+    akka-persistence-jdbc { ... }
+
+    # AFTER
+    pekko {
+      persistence {
+        journal { plugin = "jdbc-journal" }
+        snapshot-store { plugin = "jdbc-snapshot-store" }
+      }
+    }
+    pekko-persistence-jdbc { ... }
+    ```
+  </Step>
+</Steps>
+
+#### Reactive Engine(s)
+
+<Steps>
+  <Step title="Open the Reactive Engine configuration">
+    Find `application.conf` inside the `reactive-engine` subfolder. If you have multiple Reactive Engines, repeat these steps for each one.
+  </Step>
+  <Step title="Rename the akka block to pekko">
+    Change every `akka` key to `pekko` throughout the file.
+  </Step>
+  <Step title="Update logger class references">
+    Replace any Java class references that use the Akka package path with the Pekko equivalent.
+
+    ```bash
+    # BEFORE
+    pekko {
+      loglevel = ERROR
+      loggers = ["io.layline.common.akka.LoggingEventListener"]
+    }
+
+    # AFTER
+    pekko {
+      loglevel = ERROR
+      loggers = ["io.layline.common.pekko.LoggingEventListener"]
+    }
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  If you have a complex Reactive Engine setup, search the entire `application.conf` for any remaining occurrences of `akka` and replace them with `pekko`. Contact support@layline.io if you have questions.
+</Note>
+
+### JavaScript: Nashorn to GraalVM switch
+
+The JavaScript runtime changed from Nashorn to GraalVM in v2.0. Review your existing JavaScript processor scripts for any Nashorn-specific APIs that may need to be updated for GraalVM compatibility.
+
+### New debugging capability
+
+Version 2.0 introduces a built-in debugging interface for JavaScript and Python processors. You can set breakpoints, inspect message state, and step through processor logic without leaving the Configuration Center.
+
+### Python script support
+
+Version 2.0 adds a fully typed Python script language for use in Flow Processors. Python scripts support the same message API available to JavaScript, with static typing for improved IDE support and runtime safety.
+
+---
+
+## v1.0.7
+
+This release adds date type support across JavaScript and database services, introduces throttling for pollable sources, and adds MinIO S3 compatibility.
+
+<AccordionGroup>
+  <Accordion title="New features">
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-620 | `System.Date` support in internal messages |
+    | SPA-622 | Throttling for pollable sources |
+    | SPA-623 | Date value support in the UI |
+    | SERVER-695 | Improved `DateTime`, `Date`, and `Time` support in JavaScript and Database Services |
+    | SERVER-696 | `Date` type support in Message |
+    | SERVER-697 | Throttling for pollable sources |
+    | SERVER-699 | Support for MinIO S3 |
+  </Accordion>
+  <Accordion title="Bug fixes">
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-621 | FTP connection editor does not always show the connection test result |
+  </Accordion>
+</AccordionGroup>
+
+## v1.0.6
+
+<AccordionGroup>
+  <Accordion title="New features">
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-619 | JDBC service functions are now displayed in alphabetical order |
+    | SERVER-694 | JavaScript `load()` function prevents duplicate loading of the same script |
+  </Accordion>
+  <Accordion title="Bug fixes">
+    | Ticket | Description |
+    |--------|-------------|
+    | SERVER-693 | Stream shutdown and termination grace period could not be configured |
+  </Accordion>
+</AccordionGroup>
+
+## v1.0.5
+
+<AccordionGroup>
+  <Accordion title="New features">
+    | Ticket | Description |
+    |--------|-------------|
+    | SERVER-685 | Service supervision added |
+  </Accordion>
+  <Accordion title="Bug fixes">
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-613 | Incorrect asset dependencies |
+    | SPA-618 | Renaming of source files fails |
+    | SERVER-690 | `stream.getMetadata()` returns incorrect value in JavaScript |
+    | SERVER-691 | Renaming of source files fails |
+    | SERVER-692 | Calculation of components affected by environment changes was incomplete |
+  </Accordion>
+</AccordionGroup>
+
+## v1.0.4
+
+This release adds email and SMB support, a clearance system for file processing, and automatic sub-directory creation for directory-based sinks.
+
+<AccordionGroup>
+  <Accordion title="New features">
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-608 | Email source/sink support |
+    | SPA-610 | SMB support |
+    | SPA-611 | Clearance system for files to process |
+    | SPA-614 | Create sub-folders option added to FTP, SMB, and Filesystem directory sinks |
+    | SERVER-451 | Email support |
+    | SERVER-675 | Tika parser moved to a separate plugin to avoid old dependencies |
+    | SERVER-681 | Clearance system for files to process |
+    | SERVER-682 | Switch to Temurin JDK 8u352-b08 runtime |
+    | SERVER-683 | Dynamic sub-directory creation for SMB, FTP, and Filesystem source |
+  </Accordion>
+  <Accordion title="Bug fixes">
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-609 | Cannot select root script for a JavaScript processor |
+    | SPA-615 | Adding or deleting assets externally not correctly reflected in the UI |
+    | SPA-616 | Selecting a different workflow in the diagram jumps to the Asset Editor |
+    | SPA-617 | Monaco Editor hover can lead to `emitter.reject` error |
+    | SERVER-678 | NFA of regular expression uses too much memory |
+    | SERVER-679 | Generic format: optional flag not evaluated for elements with null regular expressions |
+    | SERVER-680 | Access coordinator throws exception when owner information contains corrupt data |
+    | SERVER-684 | S3 session actor fails to resolve connection for child assets |
+    | SERVER-686 | AWS connection fails if user has no SQS permissions |
+    | SERVER-687 | Kafka source provides negative offset lags |
+    | SERVER-688 | Direct deployment switch fails due to missing update order |
+  </Accordion>
+</AccordionGroup>
+
+## v1.0.3
+
+This release switches the Config Server's default journal from LevelDB to H2, removes session IDs from the Reactive Engine's REST interface, and improves file tree handling.
+
+<AccordionGroup>
+  <Accordion title="New features">
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-599 | Validate JSON format for Arguments in the JavaScript Asset Editor |
+    | SPA-603 | Pinia session store |
+    | SPA-605 | Main layout rebuilt as tabbed instead of route-based |
+    | SPA-606 | Switch to direct file tree manipulations |
+    | SERVER-206 | Message failures now include the message number/ID |
+    | SERVER-668 | Config Server default journal switched from LevelDB to H2 |
+    | SERVER-669 | Session IDs removed from the Reactive Engine's REST interface |
+    | SERVER-670 | Switch to direct file tree manipulations |
+    | SERVER-673 | Freenet-specific settings removed from Docker images |
+  </Accordion>
+  <Accordion title="Bug fixes">
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-596 | Save button not always visible |
+    | SPA-597 | Exceptions when logging out while an active cluster connection exists |
+    | SPA-598 | Direct activation of monitoring after logout does not show data |
+    | SPA-601 | Deleting a child asset in Asset Editor throws an error |
+    | SPA-604 | SPA does not send all formats to Config Server to calculate Data Dictionary updates |
+    | SPA-607 | Override parent arguments checkbox does not work |
+    | SERVER-551 | Invalid MongoDB URL leads to permanent actor restart without backoff |
+    | SERVER-650 | Types defined in `DataDictionaryFormats` do not appear in IntelliSense |
+    | SERVER-671 | REST server address contains duplicate `http://` or `https://` prefix when canonical name is configured |
+  </Accordion>
+</AccordionGroup>
+
+## v1.0.2
+
+<AccordionGroup>
+  <Accordion title="Bug fixes">
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-600 | Cannot add a Processor in the Workflow diagram |
+  </Accordion>
+</AccordionGroup>
+
+## v1.0.1
+
+<AccordionGroup>
+  <Accordion title="Bug fixes">
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-595 | Logout of Config Server user leads to exceptions and failures |
+  </Accordion>
+</AccordionGroup>
+
+## v1.0.0
+
+The first stable release of layline.io. This version introduces AWS EventBridge support, plain source code file usage, a polling-based monitoring REST interface replacing WebSockets, Kafka Connection Checker settings, and the Sniffer for live data inspection.
+
+<AccordionGroup>
+  <Accordion title="New features">
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-13 | URL handling in monitoring mode |
+    | SPA-527 | Memorize scroll position in Asset Editors |
+    | SPA-534 | AWS EventBridge support |
+    | SPA-565 | Usage of plain source code files |
+    | SPA-571 | Scheduler monitoring switched from WebSocket to HTTP REST |
+    | SPA-573 | Kafka Connection Checker settings added to Kafka Connection asset |
+    | SPA-575 | Handling of cluster node role information |
+    | SPA-577 | Deployment monitoring switched from WebSocket to HTTP REST |
+    | SPA-581 | Monitoring WebSocket interface removed |
+    | SPA-582 | NavigateTo supports locations without an asset UUID (e.g., source files) |
+    | SPA-583 | Improved NavigateTo support |
+    | SPA-586 | Pollable source supports a stable time |
+    | SPA-590 | Improved user storage REST interface |
+    | SPA-591 | File store settings stored in the file system |
+    | SPA-593 | More robust failure handling |
+    | SERVER-441 | Sniffer: view data from any workflow or processor during live processing |
+    | SERVER-598 | AWS EventBridge support |
+    | SERVER-642 | Usage of plain source code files |
+    | SERVER-646 | JavaScript double conversion for `BigInteger` and `BigDecimal` |
+    | SERVER-651 | Kafka Connection Checker settings |
+    | SERVER-653 | `load()` feature for JavaScript scripts |
+    | SERVER-661 | Pollable source supports a stable time |
+    | SERVER-662 | Stream metadata (file size, modification time, etc.) available at runtime |
+  </Accordion>
+  <Accordion title="Bug fixes">
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-501 | Workflow Viewer diagram jumps back on data refresh |
+    | SPA-574 | Deleted workflow still appears in deployment selector |
+    | SPA-578 | Encryption selection dialog login problem |
+    | SPA-579 | Unable to delete an Asset |
+    | SPA-584 | Reloading an externally changed Project fails |
+    | SPA-587 | Vue reactivity problem on project load |
+    | SPA-589 | Last Asset not closed properly in Asset Editor and Deployment Tab Editor |
+    | SERVER-491 | Direct switch of active deployments does not work |
+    | SERVER-616 | `AkkaStreamExecutor` does not handle source actor termination |
+    | SERVER-641 | Project version not updated when Git branch changes |
+    | SERVER-647 | Build failure when a deployment references a non-existing environment or secret asset |
+    | SERVER-649 | Mapping processor scenarios without mapping steps cause a null pointer exception |
+    | SERVER-659 | FTP connection: missing retry when initial connect fails |
+    | SERVER-663 | Cannot append to `AnyArray` from JavaScript |
+    | SERVER-665 | Reactive Engine does not provide the canonical REST server address |
+  </Accordion>
+</AccordionGroup>
+
+## v0.9.x releases
+
+<AccordionGroup>
+  <Accordion title="v0.9.16">
+    **New features**
+
+    | Ticket | Description |
+    |--------|-------------|
+    | SERVER-393 | Shelf feature added |
+
+    **Bug fixes**
+
+    | Ticket | Description |
+    |--------|-------------|
+    | SERVER-655 | `ServiceSourceActor` fails to poll the service |
+  </Accordion>
+  <Accordion title="v0.9.15">
+    **New features**
+
+    | Ticket | Description |
+    |--------|-------------|
+    | SERVER-643 | Loss of precision check added for automatic Long-to-Double conversion in JavaScript |
+    | SPA-568 | GoJS license updated |
+    | SPA-569 | Filter & Routing Group Box now has a maximum height |
+
+    **Bug fixes**
+
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-566 | HTTP service editor does not save Data Dictionary types |
+    | SPA-567 | Scheduler overview throws errors when Deployments are deactivated |
+    | SPA-570 | Cluster login no longer working |
+    | SPA-572 | Operations > Scheduler sometimes incorrectly shows "no active deployment" |
+  </Accordion>
+  <Accordion title="v0.9.14">
+    **New features**
+
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-452 | Generic Workflow Viewer |
+    | SPA-453 | REST interface for workflow detail information |
+    | SPA-456 | REST interface for workflow metrics |
+    | SPA-457 | Workflow metrics added to Engine State Viewer |
+    | SPA-459 | Improved display of cluster node failures |
+    | SPA-460 | REST interface for Sniffer directory state |
+    | SPA-461 | Persistent state for all cluster component viewers |
+    | SPA-462 | Live view for log files |
+    | SPA-463 | Individual slider positions for all tabs in Audit view |
+    | SPA-465 | Compatible SPA and Server status classes |
+    | SPA-466 | Asynchronous and synchronous service calls from JavaScript |
+    | SPA-468 | JavaScript files stored in a VCS-friendly manner |
+    | SPA-469 | Generic format definitions stored in a VCS-friendly manner |
+    | SERVER-541 | Asynchronous invocation of service functions |
+    | SERVER-542 | REST interface for workflow detail information |
+    | SERVER-545 | Environment and secret settings expandable from JavaScript |
+    | SERVER-546 | HTTP service, source, and format moved to a separate module |
+    | SERVER-547 | REST interface for workflow metrics |
+    | SERVER-548 | AARCH64 installer added |
+    | SERVER-549 | Linux systemd sample scripts included in the installer |
+    | SERVER-550 | ARM7l (32-bit Raspberry Pi) support added to LevelDB JNI jar |
+    | SERVER-556 | Live view for log files |
+    | SERVER-562 | Improved mapping error messages |
+    | SERVER-563 | Separated terminal element supports optional fields at end of record |
+
+    **Bug fixes**
+
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-455 | New assets not selectable in Workflow → add from existing asset |
+    | SPA-458 | Cluster login dialog during deployment does not default to login on Enter |
+    | SPA-464 | Continuous polling of unselected clusters not prevented |
+    | SPA-467 | Uncaught exception in access coordinator filter |
+    | SERVER-544 | HTTP service does not allow service functions with an empty path |
+    | SERVER-552 | Timer input processor fails with more than two stream instances per cluster node |
+    | SERVER-553 | Cluster nodes in failure state show state instead of address |
+    | SERVER-559 | Generic format does not provide mapping error context |
+    | SERVER-560 | REST server does not return 4xx for `AuthenticationFailedException` |
+    | SERVER-561 | JavaScript: Closing a connection twice leads to a NullPointer exception |
+  </Accordion>
+  <Accordion title="v0.9.12 – v0.9.13">
+    **v0.9.13 — New features**
+
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-550 | Workflow Palette replaced with Toolbar Drop-Down |
+
+    **v0.9.12 — New features**
+
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-315 | Sniffer: view data from any workflow or processor during processing |
+    | SPA-540 | Service proxy |
+    | SPA-545 | DataDictionary resource |
+    | SERVER-613 | Service proxy |
+    | SERVER-614 | JavaScript processor array manipulation methods |
+    | SERVER-619 | DataDictionary resource |
+    | SERVER-625 | `StringUtils` class for JavaScript |
+  </Accordion>
+  <Accordion title="v0.9.8 – v0.9.11">
+    **v0.9.11**
+
+    | Ticket | Description |
+    |--------|-------------|
+    | SERVER-356 | Metric for input source backlog |
+
+    **v0.9.10 — New features**
+
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-524 | Sink metrics in Engine State Viewer |
+    | SPA-532 | `StreamBoundaryController` — new state transition types |
+    | SPA-535 | ASN.1 format editor lists available converters |
+    | SERVER-595 | Sink metrics in Engine State Viewer |
+    | SERVER-604 | Hex converter for ASN.1 grammars |
+    | SERVER-606 | Ericsson SGSN timestamp converter added |
+
+    **v0.9.8 — New features**
+
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-478 | AWS SQS input support |
+    | SPA-488 | Declaration of Aerospike service functions |
+    | SPA-493 | Common AWS connection asset |
+    | SPA-496 | AWS SNS support |
+    | SERVER-569 | AWS SQS input support |
+    | SERVER-571 | Common AWS connection asset |
+    | SERVER-574 | AWS SNS support |
+
+    **v0.9.7**
+
+    | Ticket | Description |
+    |--------|-------------|
+    | SERVER-567 | AWS SQS output support |
+  </Accordion>
+  <Accordion title="v0.9.0 – v0.9.5">
+    **v0.9.5 — New features** (subset of 0.9.0 features backported)
+
+    Includes live log view, workflow metrics REST interface, async JavaScript service calls, VCS-friendly asset storage, AARCH64 installer, and improved cluster node failure detection.
+
+    **v0.9.4 — Bug fixes**
+
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-447 | Failure notification should allow string and error as parameter |
+    | SERVER-538 | `Status.Create(...)` fails for null arguments |
+    | SERVER-537 | Auditing kind FORMAT does not exist |
+
+    **v0.9.3 — New features**
+
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-431 | ASN.1 format support |
+    | SPA-430 | Copy and paste of workflows |
+    | SERVER-531 | ASN.1 format support |
+    | SERVER-530 | User authentication enabled in all Reactive Engine REST controllers |
+
+    **v0.9.0 — Key new features**
+
+    | Ticket | Description |
+    |--------|-------------|
+    | SPA-390 | Introduction of Connection asset class |
+    | SPA-395 | Kafka Connection asset |
+    | SPA-397 | FTP Connection asset |
+    | SPA-399 | Security storage |
+    | SPA-316 | Testing configuration in deployments |
+    | SPA-252 | Service testing during configuration |
+    | SERVER-476 | Evaluation of cluster node roles before Sink, Source, and Service activation |
+    | SERVER-450 | Timer-based source |
+    | SERVER-444 | Testing configuration in deployments |
+    | SERVER-442 | Service testing during configuration |
+    | SERVER-233 | StreamBoundary processor splitting mode based on time and/or message count |
+  </Accordion>
+</AccordionGroup>
+
+<Note>
+  Release notes are not published for versions prior to v0.9.0.
+</Note>

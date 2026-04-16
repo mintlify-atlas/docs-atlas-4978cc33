@@ -1,0 +1,57 @@
+---
+title: "Connection Assets: External System Connectivity"
+description: "Connection assets store credentials for external systems — AWS, Kafka, FTP, Google Cloud, MS Graph, NFS, SMB, WebDAV. Define once, reuse across all assets."
+---
+
+Connection assets store the technical parameters needed to reach an external system: server addresses, ports, authentication credentials, TLS settings, and protocol-specific options. By separating connection configuration from the assets that use it, you avoid duplicating credentials across your project and make it easy to swap endpoints when moving between environments. A Source Kafka asset, a Sink Kafka asset, and an Input Kafka processor can all reference the same Kafka Connection — change the bootstrap server in one place and every asset picks up the update.
+
+<Info>
+  Connection assets do not establish or maintain live connections themselves. They are configuration containers referenced by Source, Sink, Service, and Processor assets at runtime.
+</Info>
+
+## Available connection types
+
+<CardGroup cols={2}>
+  <Card title="Connection AWS" icon="aws">
+    Stores AWS credentials and region configuration for access to any AWS service. Supports IAM role assumption, access key and secret, and session tokens. Referenced by Source S3, Sink S3, Sink SQS, Sink SNS, Sink Kinesis, Sink EventBridge, and the DynamoDB Service.
+  </Card>
+  <Card title="Connection Kafka" icon="layer-group">
+    Stores Kafka cluster bootstrap server addresses and authentication settings. Supports SASL/PLAIN, SASL/SCRAM, SSL/TLS, and mTLS authentication. Referenced by Source Kafka and Sink Kafka assets, and the Input Kafka processor.
+  </Card>
+  <Card title="Connection FTP" icon="ftp">
+    Stores FTP or SFTP server hostname, port, and authentication credentials. Supports passive and active FTP transfer modes, and SSH key-based authentication for SFTP. Referenced by Source FTP and Sink FTP assets.
+  </Card>
+  <Card title="Connection Email" icon="envelope">
+    Stores SMTP server configuration for sending email, including server hostname, port, TLS/SSL settings, and login credentials. Referenced by Source Email and the Email Service.
+  </Card>
+  <Card title="Connection Google Cloud" icon="google">
+    Stores Google Cloud Platform service account JSON key configuration. Used for authentication to GCS, Pub/Sub, and other GCP services. Referenced by Source Google Cloud Storage and Sink GCS.
+  </Card>
+  <Card title="Connection MS Graph" icon="microsoft">
+    Stores Microsoft Graph API OAuth2 credentials — tenant ID, client ID, and client secret — for accessing Microsoft 365 services. Referenced by Source OneDrive, Source SharePoint, Sink OneDrive, and Sink SharePoint.
+  </Card>
+  <Card title="Connection NFS" icon="hard-drive">
+    Stores NFS server mount configuration including server address, export path, and NFS version (NFSv3 or NFSv4). Referenced by Source NFS and Sink NFS assets.
+  </Card>
+  <Card title="Connection SMB" icon="windows">
+    Stores SMB/CIFS server address, share name, and Windows or domain authentication credentials. Referenced by Source SMB and Sink SMB assets. Supports domain and local account authentication.
+  </Card>
+  <Card title="Connection Virtual File System" icon="database">
+    Configuration for a virtual or in-memory file system. Used in development and testing scenarios, or when file operations need to run without touching physical storage. Referenced by Source Virtual File System and Sink Virtual File System.
+  </Card>
+  <Card title="Connection WebDAV" icon="cloud">
+    Stores WebDAV server URL and authentication credentials. Supports Basic and Digest authentication. Referenced by Source WebDAV and Sink WebDAV assets. Compatible with Nextcloud, ownCloud, and SharePoint WebDAV.
+  </Card>
+</CardGroup>
+
+## When to use connections
+
+Connections are most valuable when the same external system is accessed from multiple assets or workflows. Common patterns include:
+
+- **Multi-workflow Kafka**: Define one Kafka Connection for your production cluster and reference it from all Kafka Sources, Sinks, and Input Processors. When cluster endpoints change, one edit updates all consumers and producers.
+- **Environment separation**: Use a Secret resource in combination with Connection assets so that credentials differ between development and production without changing workflow logic. The Connection references a secret variable; the Secret asset holds the actual value.
+- **Shared AWS access**: A single AWS Connection can serve Source S3, Sink S3, Sink SQS, Sink SNS, and the DynamoDB Service in the same project.
+
+<Tip>
+  Store sensitive values like passwords, API keys, and certificates in **Secret** resource assets rather than directly in Connection fields. Secret values are encrypted at rest and injected at deployment time, keeping credentials out of your project configuration files.
+</Tip>

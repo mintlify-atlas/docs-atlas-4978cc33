@@ -1,122 +1,109 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
-  "name": "Mint Starter Kit",
+  "name": "layline.io",
+  "theme": "palm",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#3fcd5d",
+    "light": "#f4f95e",
+    "dark": "#0e140f"
   },
-  "favicon": "/favicon.svg",
+  "favicon": "https://media.brand.dev/3d2a5e20-645e-4c58-b431-1279d1438959.svg",
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/layline-io/layline-doc"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/layline-io/layline-doc"
+    }
+  },
   "navigation": {
     "tabs": [
       {
-        "tab": "Guides",
+        "tab": "Documentation",
         "groups": [
           {
-            "group": "Getting started",
+            "group": "Get Started",
             "pages": [
-              "index",
-              "quickstart",
-              "development"
+              "introduction",
+              "quickstart/what-is-layline-io",
+              "quickstart/core-concepts",
+              "quickstart/install-local",
+              "quickstart/install-docker",
+              "quickstart/first-workflow"
             ]
           },
           {
-            "group": "Customization",
+            "group": "Core Concepts",
             "pages": [
-              "essentials/settings",
-              "essentials/navigation"
+              "concept/introduction",
+              "concept/architecture-overview",
+              "concept/projects-workflows",
+              "concept/data-dictionary"
             ]
           },
           {
-            "group": "Writing content",
+            "group": "Assets",
             "pages": [
-              "essentials/markdown",
-              "essentials/code",
-              "essentials/images",
-              "essentials/reusable-snippets"
+              "assets/overview",
+              "assets/workflow-assets/sources",
+              "assets/workflow-assets/sinks",
+              "assets/workflow-assets/formats",
+              "assets/workflow-assets/connections",
+              "assets/workflow-assets/processors-input",
+              "assets/workflow-assets/processors-flow",
+              "assets/workflow-assets/processors-output",
+              "assets/workflow-assets/services",
+              "assets/deployment-assets"
             ]
           },
           {
-            "group": "AI tools",
+            "group": "Operations",
             "pages": [
-              "ai-tools/cursor",
-              "ai-tools/claude-code",
-              "ai-tools/windsurf"
+              "operations/overview",
+              "operations/cluster",
+              "operations/engine-state",
+              "operations/audit-trail"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "release-notes",
+              "settings"
             ]
           }
         ]
       },
       {
-        "tab": "API reference",
+        "tab": "Language Reference",
         "groups": [
           {
-            "group": "API documentation",
+            "group": "JavaScript",
             "pages": [
-              "api-reference/introduction"
+              "language-reference/javascript/introduction",
+              "language-reference/javascript/api",
+              "language-reference/javascript/examples"
             ]
           },
           {
-            "group": "Endpoint examples",
+            "group": "Python",
             "pages": [
-              "api-reference/endpoint/get",
-              "api-reference/endpoint/create",
-              "api-reference/endpoint/delete",
-              "api-reference/endpoint/webhook"
+              "language-reference/python/introduction",
+              "language-reference/python/api"
+            ]
+          },
+          {
+            "group": "Scripting",
+            "pages": [
+              "language-reference/macros",
+              "language-reference/quickscript"
             ]
           }
         ]
       }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
-  },
-  "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
-  },
-  "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
-    "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://dashboard.mintlify.com"
-    }
-  },
-  "contextual": {
-    "options": [
-     "copy",
-     "view",
-     "chatgpt",
-     "claude",
-     "perplexity",
-     "mcp",
-     "cursor",
-     "vscode"
-   ]
-  },
-  "footer": {
-    "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
-    }
+    ]
   }
 }

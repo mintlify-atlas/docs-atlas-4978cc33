@@ -1,0 +1,122 @@
+{
+  "projectType": "saas",
+  "projectName": "layline.io",
+  "projectDescription": "A low-code platform for real-time and batch event data processing that enables users to design, deploy, and monitor data pipelines visually without custom infrastructure code.",
+  "theme": "palm",
+  "primaryColor": "#3fcd5d",
+  "lightColor": "#f4f95e",
+  "darkColor": "#0e140f",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart/what-is-layline-io",
+              "quickstart/core-concepts",
+              "quickstart/install-local",
+              "quickstart/install-docker",
+              "quickstart/first-workflow"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concept/introduction",
+              "concept/architecture-overview",
+              "concept/projects-workflows",
+              "concept/data-dictionary"
+            ]
+          },
+          {
+            "group": "Assets",
+            "pages": [
+              "assets/overview",
+              "assets/workflow-assets/sources",
+              "assets/workflow-assets/sinks",
+              "assets/workflow-assets/formats",
+              "assets/workflow-assets/connections",
+              "assets/workflow-assets/processors-input",
+              "assets/workflow-assets/processors-flow",
+              "assets/workflow-assets/processors-output",
+              "assets/workflow-assets/services",
+              "assets/deployment-assets"
+            ]
+          },
+          {
+            "group": "Operations",
+            "pages": [
+              "operations/overview",
+              "operations/cluster",
+              "operations/engine-state",
+              "operations/audit-trail"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "release-notes",
+              "settings"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Language Reference",
+        "groups": [
+          {
+            "group": "JavaScript",
+            "pages": [
+              "language-reference/javascript/introduction",
+              "language-reference/javascript/api",
+              "language-reference/javascript/examples"
+            ]
+          },
+          {
+            "group": "Python",
+            "pages": [
+              "language-reference/python/introduction",
+              "language-reference/python/api"
+            ]
+          },
+          {
+            "group": "Scripting",
+            "pages": [
+              "language-reference/macros",
+              "language-reference/quickscript"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Visual low-code workflow designer for building data pipelines",
+    "Real-time and batch event data processing with high throughput",
+    "Reactive cluster deployment with auto-scaling and fault tolerance",
+    "Wide connectivity: Kafka, S3, FTP, SFTP, HTTP, SQS, email, databases, and more",
+    "JavaScript and Python scripting for custom business logic",
+    "Unified data dictionary for format-agnostic processing (ASN.1, XML, Generic, HTTP)",
+    "Operations monitoring: cluster health, engine state, audit trail, alarms",
+    "One-click deployment to single node or distributed cluster environments",
+    "AI-powered flow processors for classification and training",
+    "Asset inheritance for reusable, variant-driven configuration"
+  ],
+  "publicApiSurface": [
+    "Configuration Center (web UI) — Project, Workflow, and Asset management",
+    "Reactive Engine — workflow execution runtime",
+    "JavaScript Processor API — custom flow logic scripts",
+    "Python Processor API — custom flow logic scripts",
+    "Source Assets: Kafka, S3, File, FTP, HTTP, SQS, Email, TCP, UDP, OneDrive, SharePoint, NFS, SMB, WebDAV, Google Cloud Storage, Virtual FS, Timer, Service, Message",
+    "Sink Assets: corresponding output targets for all source types",
+    "Format Assets: ASN.1, Data Dictionary, Generic (EBNF), HTTP, XML",
+    "Flow Processors: JavaScript, Python, Filter/Routing, Mapping, AI Classifier, AI Trainer, Stream Boundary, Throttle, Input Frame Committer",
+    "Input Processors: Frame, Kafka, Message, Request-Response, Service, Stream",
+    "Output Processors: Frame, Stream, DevNull",
+    "Deployment Assets: Engine, Composition, Cluster, Scheduler, Tag",
+    "Operations API: Cluster management, Engine State, Audit Trail, Stream Monitor, Alarm Center"
+  ]
+}

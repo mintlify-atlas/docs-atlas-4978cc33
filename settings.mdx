@@ -1,0 +1,133 @@
+---
+title: "Settings: Users, Roles, and Cluster Configuration"
+description: "Manage users, define permission roles, configure the Reactive Cluster, and adjust application-level settings from the layline.io Settings tab."
+---
+
+The **Settings** tab is the administrative control panel for your layline.io installation. Changes you make here apply system-wide across all Projects, Workflows, and Deployments — not just to a single configuration. Access is typically restricted to administrators.
+
+<Warning>
+  Settings affect the entire layline.io installation. Misconfiguring users, roles, or cluster endpoints can disrupt active workflows and prevent access for other users. Review changes carefully before saving.
+</Warning>
+
+## What you can configure
+
+<CardGroup cols={2}>
+  <Card title="Users" icon="user">
+    Create and manage user accounts that can log in to the Configuration Center.
+  </Card>
+  <Card title="Roles" icon="shield-halved">
+    Define named permission sets and assign them to users to control what each person can see and do.
+  </Card>
+  <Card title="Clusters" icon="server">
+    Register and configure the Reactive Cluster infrastructure that runs your Deployments.
+  </Card>
+  <Card title="Application" icon="sliders">
+    View version information and adjust global application-level options.
+  </Card>
+</CardGroup>
+
+## Users
+
+The Users section lets administrators create and manage the accounts that can access the layline.io Configuration Center. Each user has a username and password, and can be assigned one or more Roles that govern their permissions.
+
+<Info>
+  Users created here can log in to both the Configuration Center and, depending on their assigned roles, connect to Reactive Clusters from the Operations tab.
+</Info>
+
+### Managing users
+
+<Steps>
+  <Step title="Open Settings">
+    Click **Settings** in the top navigation bar of the Configuration Center.
+  </Step>
+  <Step title="Select Users">
+    Choose **Users** from the Settings sidebar to see the full list of current accounts.
+  </Step>
+  <Step title="Create or edit a user">
+    Click **Add User** to create a new account, or click an existing user's name to edit their details. Set a username, assign a password, and choose which Roles to attach.
+  </Step>
+  <Step title="Save">
+    Click **Save** to apply the changes. The user can log in immediately with the new credentials.
+  </Step>
+</Steps>
+
+## Roles
+
+Roles define what a user is allowed to do within layline.io. Rather than setting permissions per user, you define a named role (for example, `developer` or `operator`) and then assign that role to one or more users.
+
+<Tip>
+  Use roles to enforce a least-privilege model: give developers access to Projects and configuration, and restrict Operations and Settings access to a smaller group of trusted administrators.
+</Tip>
+
+<AccordionGroup>
+  <Accordion title="Role scope">
+    Roles apply across the entire layline.io installation. A role assigned to a user grants them the same permissions regardless of which Project or Deployment they are working in.
+  </Accordion>
+  <Accordion title="Assigning roles to users">
+    Roles are assigned when creating or editing a user account in the **Users** section. A single user can hold multiple roles; their effective permissions are the union of all assigned roles.
+  </Accordion>
+</AccordionGroup>
+
+<Note>
+  Full role and permission documentation is under active development. See the layline.io roadmap for status.
+</Note>
+
+## Clusters
+
+The Clusters section is where you register the Reactive Cluster infrastructure that executes your Deployments. A cluster consists of one or more Reactive Engine nodes. You must add a cluster here before you can deploy Workflows to it from the Operations tab.
+
+### Cluster settings
+
+Each cluster entry configures how the Configuration Center connects to the Reactive Engine(s). Key fields include:
+
+| Field | Description |
+|-------|-------------|
+| **Name** | A display name for this cluster, shown throughout the UI |
+| **Address** | The hostname or IP address of the Reactive Engine's REST endpoint |
+| **Port** | The port the Reactive Engine's REST server listens on |
+| **TLS / HTTPS** | Whether to connect over a secure connection |
+
+<Steps>
+  <Step title="Open Settings and select Clusters">
+    Navigate to **Settings → Clusters** to view registered clusters and their connection status.
+  </Step>
+  <Step title="Add a new cluster">
+    Click **Add Cluster** and fill in the name, address, and port of the Reactive Engine. If TLS is enabled on the engine, turn on the HTTPS toggle.
+  </Step>
+  <Step title="Test the connection">
+    Use the connection test button to verify that the Configuration Center can reach the Reactive Engine before saving.
+  </Step>
+  <Step title="Save and connect">
+    Save the cluster. It will now appear in the cluster selector in the Operations tab, and you can use it as a target when activating Deployments.
+  </Step>
+</Steps>
+
+<Info>
+  Cluster node roles (such as differentiating between source-handling nodes and processing nodes) are configured in the Reactive Engine's own `application.conf`, not in the Settings UI. The cluster registered here simply points to that infrastructure.
+</Info>
+
+## Application
+
+The Application section surfaces version information about the running layline.io installation and provides access to global options that apply to all users and all Projects.
+
+<AccordionGroup>
+  <Accordion title="Version information">
+    The Application section displays the current version of the Config Server and the connected Reactive Engine(s). Use this when reporting issues or checking compatibility with a specific release.
+  </Accordion>
+  <Accordion title="Storage settings">
+    The Storage section controls how the Config Server persists project data and internal state. The default journal backend is H2 (introduced in v1.0.3). Changes here require a Config Server restart to take effect.
+  </Accordion>
+</AccordionGroup>
+
+## Access requirements
+
+Settings are restricted to users with administrative privileges. If you cannot see the **Settings** tab, your account does not have the required role. Contact your layline.io administrator to request access.
+
+<CardGroup cols={2}>
+  <Card title="Operations" icon="gauge-high" href="/operations/overview">
+    Monitor active clusters, inspect engine state, and manage Deployments at runtime.
+  </Card>
+  <Card title="Release Notes" icon="list" href="/release-notes">
+    See what changed in each version, including breaking changes and migration instructions.
+  </Card>
+</CardGroup>

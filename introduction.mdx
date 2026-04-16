@@ -1,0 +1,67 @@
+---
+title: "layline.io: Event Processing, Simplified"
+description: "layline.io is a low-code platform for real-time and batch event data processing. Build, deploy, and monitor pipelines visually — no custom infrastructure code."
+---
+
+layline.io is a low-code event data processing platform that lets you build, deploy, and monitor high-throughput data pipelines through a visual web interface — without writing custom infrastructure code. Connect to dozens of data sources, define your processing logic with built-in processors or custom JavaScript and Python scripts, and deploy to a single node or a distributed reactive cluster with a single click.
+
+<CardGroup cols={2}>
+  <Card title="What is layline.io?" icon="circle-info" href="/quickstart/what-is-layline-io">
+    Understand the platform, its components, and the problems it solves.
+  </Card>
+  <Card title="Core Concepts" icon="graduation-cap" href="/quickstart/core-concepts">
+    Learn about Projects, Assets, Workflows, and Deployments in 5 minutes.
+  </Card>
+  <Card title="Install Locally" icon="laptop" href="/quickstart/install-local">
+    Set up layline.io on your machine and run your first pipeline.
+  </Card>
+  <Card title="Install with Docker" icon="docker" href="/quickstart/install-docker">
+    Get up and running quickly using the pre-configured Docker image.
+  </Card>
+</CardGroup>
+
+## How layline.io works
+
+layline.io consists of three main components working together:
+
+<Steps>
+  <Step title="Design in the Configuration Center">
+    Use the browser-based Configuration Center to create Projects, define Assets (sources, formats, processors, sinks), and assemble Workflows visually.
+  </Step>
+  <Step title="Deploy to a Reactive Cluster">
+    Package your Workflows into a Deployment and send it to a Reactive Engine or multi-node Reactive Cluster with one click.
+  </Step>
+  <Step title="Monitor in Operations">
+    Track live workflow execution, investigate alarms, review audit trails, and manage cluster state from the Operations tab in the Configuration Center.
+  </Step>
+</Steps>
+
+## Explore the documentation
+
+<CardGroup cols={2}>
+  <Card title="Assets Reference" icon="puzzle-piece" href="/assets/overview">
+    Browse all source, processor, format, sink, and deployment asset types.
+  </Card>
+  <Card title="Operations Guide" icon="gauge-high" href="/operations/overview">
+    Monitor clusters, inspect engine state, and manage deployments at runtime.
+  </Card>
+  <Card title="JavaScript API" icon="js" href="/language-reference/javascript/introduction">
+    Write custom flow logic using the layline.io JavaScript processor API.
+  </Card>
+  <Card title="Python API" icon="python" href="/language-reference/python/introduction">
+    Use Python scripts in flow processors for data transformation and enrichment.
+  </Card>
+</CardGroup>
+
+## Key capabilities
+
+- **Real-time and batch processing** — handle Kafka streams, file batches, HTTP events, and more with the same unified platform
+- **18+ built-in connectors** — Kafka, S3, FTP/SFTP, SQS, Email, TCP, UDP, OneDrive, SharePoint, Google Cloud Storage, WebDAV, and more
+- **Visual workflow designer** — assemble pipelines from pre-configured assets in a drag-and-drop canvas
+- **Scripted logic** — embed JavaScript or Python directly in Flow Processors for custom transformation, routing, and enrichment
+- **Distributed by design** — deploy to a single laptop or a geo-distributed reactive cluster with automatic workload balancing
+- **AI-powered processors** — built-in AI Classifier and AI Trainer flow processors for ML-driven routing and classification
+
+<Tip>
+  New to layline.io? Start with [Core Concepts in 5 Minutes](/quickstart/core-concepts) to get the mental model before building your first workflow.
+</Tip>

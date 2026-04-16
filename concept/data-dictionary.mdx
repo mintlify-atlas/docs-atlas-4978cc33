@@ -1,0 +1,151 @@
+---
+title: "Data Formats and the Unified Data Dictionary"
+description: "Learn how layline.io uses Format Assets to define message structures, and how it builds a unified internal data dictionary at runtime from all deployed formats."
+---
+
+layline.io is a message processing platform, and before it can process any message it must understand what that message looks like. Unlike platforms that simply pass anonymous byte streams from source to sink, layline.io is designed to understand payload structure by configuration — enabling filtering, mapping, enrichment, and routing based on message content. This page explains how that works.
+
+## What is a message?
+
+layline.io uses the terms **message** and **event** interchangeably. A message is a piece of structured data. Examples include:
+
+- IoT sensor readings
+- Telecommunications metadata (call detail records, CDRs)
+- Travel booking records
+- Real-time flight information
+- Application log events
+- Machine processing data
+
+Common characteristics of messages are that they have a **well-defined data structure** and that they are relatively **short** — typically between a few bytes and a few kilobytes. Roughly 90% of all moving data in modern systems can be considered structured messages of this kind.
+
+## Format definition
+
+layline.io does not understand your specific messages out of the box. Before it can process a message type, you must describe what that message looks like. This is called **format definition**.
+
+Depending on the nature of your message structure, layline.io provides three format editors:
+
+<CardGroup cols={2}>
+  <Card title="Generic format editor" icon="sliders">
+    Works for the majority of structured data formats. Formats are defined using a grammar based on regular expressions. This is the most commonly used option.
+  </Card>
+  <Card title="ASN.1 format editor" icon="binary">
+    Designed specifically for data structured according to the ASN.1 standard (Abstract Syntax Notation One), common in telecommunications.
+  </Card>
+  <Card title="Data Dictionary format editor" icon="book-open">
+    A direct way to extend the global Data Dictionary with additional data fields not covered by any other format. Useful for internal enrichment data.
+  </Card>
+  <Card title="HTTP and XML editors" icon="code">
+    Dedicated editors for HTTP message structures and XML-based formats.
+  </Card>
+</CardGroup>
+
+You can define as many formats as you need within a single Project. Simple scenarios may only require two (one for input, one for output). Complex scenarios with many data sources and sinks may involve five, ten, or more defined formats.
+
+## The Data Dictionary: a unified internal representation
+
+One thing that distinguishes layline.io from many other message processors is that it was designed to understand your data, not just route it. Defining formats is how you give layline.io that understanding.
+
+When a Project is deployed and the Reactive Cluster starts up, layline.io does not ask you to map each external format to a single canonical internal format. Instead:
+
+> **In layline.io, all data is internally represented as a superset of all data formats you have defined.**
+
+This combined representation is the **Data Dictionary**. It is created dynamically at startup from the sum of all Format Assets that are part of the active Deployment. As data flows through a Workflow, layline.io operates on this unified dictionary rather than on format-specific representations.
+
+### How the Data Dictionary is built: lexical parsers
+
+The Data Dictionary is a by-product of creating dynamic lexical parsers. Each Format Asset you define contributes a grammar. At startup, layline.io uses those grammars to create lexical parsers — one per format — that know how to read and write messages in that format.
+
+```mermaid
+graph LR
+    A[Event message] -->|ingested by| C(Lexical parser)
+    B[Grammar] -->|creates| C(Lexical parser)
+    C -->|tokenization| D[Tokenized data]
+```
+
+The lexical parser reads an incoming message and recognizes lexical patterns according to the grammar. It identifies and categorizes individual elements — tokens — by applying the regular expressions defined in the grammar. These tokens are then placed into the appropriate position within the global Data Dictionary, where they can be referenced by any Processor in the Workflow.
+
+## A worked example
+
+The following example illustrates how multiple formats combine into a single Data Dictionary at runtime.
+
+### The Workflow
+
+Consider a Workflow with four Processors:
+
+| Processor | Purpose | Formats used |
+|---|---|---|
+| **Msg-Input** | Reads input messages from a source | F-In |
+| **Enrich** | Adds a Customer ID from a database | DD |
+| **Map** | Maps input data and enrichment to the output format | F-In, DD, F-Out |
+| **Msg-Output** | Writes the result to an output sink | F-Out |
+
+### The formats
+
+Three Format Assets are defined for this Workflow:
+
+| Format | Type | Purpose |
+|---|---|---|
+| **F-In** | Generic Format | Defines the structure of the incoming message. Contains one record type: `Detail`. |
+| **F-Out** | Generic Format | Defines the structure of the outgoing message. Contains three record types: `Header`, `Detail`, `Trailer`. |
+| **DD** | Data Dictionary Format | An internal format used only during processing, for example to hold the enriched Customer ID. Contains one record type: `Detail`. |
+
+### The resulting Data Dictionary
+
+When the Deployment starts, layline.io merges all three formats into a single Data Dictionary. All record types named `Detail` — from F-In, F-Out, and DD — are gathered under a shared `Detail` node in the dictionary. The full dictionary represents the superset of all fields from all three formats.
+
+<Note>
+  The structure of the Data Dictionary remains fixed for the entire duration of a running Deployment. The dictionary does not change shape as data flows through the Workflow — it always represents the full superset of all deployed formats. The apparent "growth" of data in the dictionary as a message moves through processors is a population of fields, not a structural change.
+</Note>
+
+### Data flow through the dictionary
+
+As a message passes through each Processor, fields in the Data Dictionary are populated:
+
+1. **Msg-Input** reads the incoming message and populates the F-In fields in the dictionary.
+2. **Enrich** queries a database and populates the DD fields (for example, a Customer ID).
+3. **Map** reads from the F-In and DD branches of the dictionary and writes the F-Out fields.
+4. **Msg-Output** is configured to eject only the F-Out branch, so only those fields are written to the output sink.
+
+At no point does the Workflow need to perform an explicit "format conversion" step to an intermediate canonical model. The unified dictionary is the intermediate model.
+
+## Referencing data within layline.io
+
+Fields within the Data Dictionary are addressable by path. When you configure a Mapping Processor, a JavaScript Processor, or any other Flow Processor that works with message content, you reference fields using their path within the dictionary — for example, `target.BT_IN.RECORD_TYPE` or `target.BT_IN.DATE`. This path reflects the namespace and element structure you defined in the Format Asset.
+
+## A common pitfall
+
+<Warning>
+  **"A defined format does not appear in the Data Dictionary after startup."**
+
+  Formats must be actively referenced in your configuration to be included in the Data Dictionary. A Format Asset that is defined in a Project but not used by any Processor in the deployed Workflows will not be included in the runtime Data Dictionary.
+
+  If you need a format to be present in the Data Dictionary even though no Processor directly references it, add it as an explicit dependency on the relevant Workflow Asset. This forces layline.io to include it when building the dictionary at startup.
+</Warning>
+
+## Summary
+
+<AccordionGroup>
+  <Accordion title="The Data Dictionary is the central data model">
+    Every message in layline.io is represented using the unified Data Dictionary. There is no separate canonical format to map to and from — the dictionary is the format.
+  </Accordion>
+  <Accordion title="It is a superset of all deployed formats">
+    The Data Dictionary combines every field from every Format Asset that is part of the active Deployment. All formats coexist within a single addressable namespace.
+  </Accordion>
+  <Accordion title="It is created at Deployment startup">
+    The dictionary is built dynamically when a Deployment activates on a Reactive Cluster. It reflects the specific formats included in that Deployment — not all formats ever defined in the Project.
+  </Accordion>
+  <Accordion title="Fields are referenced by path">
+    Processors that work with message content address fields using their path within the dictionary. The namespace and element names come from how you configured the Format Asset's grammar.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Projects, Assets, and Workflows" icon="layer-group" href="/concept/projects-workflows">
+    Understand how Format Assets fit into the broader Project and Asset model.
+  </Card>
+  <Card title="Architecture overview" icon="diagram-project" href="/concept/architecture-overview">
+    See how the Configuration Server, Configuration Center, and Reactive Engine work together.
+  </Card>
+</CardGroup>

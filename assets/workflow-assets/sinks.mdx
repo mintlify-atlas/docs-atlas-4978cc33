@@ -1,0 +1,82 @@
+---
+title: "Sink Assets: Output Destinations for Workflows"
+description: "Sink assets are reusable output destinations in layline.io — Kafka, S3, SQS, SNS, FTP, SharePoint, and WebSocket. Configure once, use across any workflow."
+---
+
+Sink assets define where processed data is delivered. Like Source assets on the input side, Sinks are **reusable destination definitions** that live outside any individual workflow. You configure the target endpoint — bucket name, topic name, file path, queue URL — in the Sink asset once, then reference it from Output Processor assets in any number of workflows. This centralizes destination configuration and decouples infrastructure details from processing logic.
+
+Sinks cover cloud object storage, streaming platforms, message queues, notification services, file servers, real-time web channels, and cloud collaboration platforms.
+
+<Note>
+  Most Sink assets require a corresponding **Connection** asset that supplies credentials and endpoint details. For example, a Sink S3 requires an AWS Connection, and a Sink Kafka requires a Kafka Connection.
+</Note>
+
+## Available sink types
+
+<CardGroup cols={2}>
+  <Card title="Sink Kafka" icon="layer-group">
+    Publish messages to Apache Kafka topics. Supports configurable partitioning strategies and exactly-once delivery semantics. Suitable for event streaming and feeding downstream Kafka consumers. Requires a **Kafka Connection**.
+  </Card>
+  <Card title="Sink S3" icon="aws">
+    Upload files and objects to AWS S3 buckets. Supports multipart upload, server-side encryption, and storage class selection. Use for data lakes, cloud archiving, or AWS-native integrations. Requires an **AWS Connection**.
+  </Card>
+  <Card title="Sink SQS" icon="aws">
+    Send messages to AWS SQS queues for reliable delivery to queue-based consumers. Use to decouple producers from downstream systems or for load leveling. Requires an **AWS Connection**.
+  </Card>
+  <Card title="Sink SNS" icon="aws">
+    Publish notifications to AWS SNS topics for fan-out messaging. A single publish reaches all subscribed endpoints — Lambda functions, SQS queues, email addresses, and HTTP endpoints. Requires an **AWS Connection**.
+  </Card>
+  <Card title="Sink Kinesis" icon="aws">
+    Stream records to AWS Kinesis Data Streams for real-time analytics pipelines. Use for feeding AWS analytics services or event-driven serverless architectures. Requires an **AWS Connection**.
+  </Card>
+  <Card title="Sink EventBridge" icon="aws">
+    Send events to AWS EventBridge for serverless event routing. Use when integrating with AWS serverless architectures or when a single event needs to trigger multiple downstream AWS services. Requires an **AWS Connection**.
+  </Card>
+  <Card title="Sink File System" icon="folder">
+    Write files to local or NFS-mounted file systems. Use when downstream systems read from shared drives or when output must land as files on accessible storage.
+  </Card>
+  <Card title="Sink FTP" icon="ftp">
+    Upload files to FTP or SFTP remote servers. Use for partner file exchanges and legacy system delivery. Supports passive/active modes and SSH key authentication. Requires an **FTP Connection**.
+  </Card>
+  <Card title="Sink NFS" icon="hard-drive">
+    Write files to NFS-mounted network shares. Use in Unix/Linux environments where target systems consume files from shared NFS storage. Requires an **NFS Connection**.
+  </Card>
+  <Card title="Sink SMB" icon="windows">
+    Write files to SMB/CIFS network shares on Windows servers or Samba. Use for Windows-based downstream integration. Requires an **SMB Connection**.
+  </Card>
+  <Card title="Sink GCS" icon="google">
+    Upload objects to Google Cloud Storage buckets. Use for GCP-native pipelines or multi-cloud storage scenarios. Requires a **Google Cloud Connection**.
+  </Card>
+  <Card title="Sink OneDrive" icon="microsoft">
+    Upload files to Microsoft OneDrive folders or SharePoint Online document libraries accessed via OneDrive. Use for Microsoft 365 collaboration workflows. Requires an **MS Graph Connection**.
+  </Card>
+  <Card title="Sink SharePoint" icon="microsoft">
+    Upload files directly to SharePoint Online document libraries. Use for document management, content approval workflows, or corporate intranet content pipelines. Requires an **MS Graph Connection**.
+  </Card>
+  <Card title="Sink WebDAV" icon="cloud">
+    Upload files to WebDAV-enabled servers including Nextcloud, ownCloud, and SharePoint WebDAV endpoints. Requires a **WebDAV Connection**.
+  </Card>
+  <Card title="Sink WebSocket" icon="plug">
+    Push messages over persistent WebSocket connections. Use for real-time web dashboards, live notifications, or bidirectional web communication scenarios.
+  </Card>
+  <Card title="Sink Virtual File System" icon="database">
+    Write to a virtual or in-memory file system. Use during development and testing, or when output needs to be consumed by another asset in the same workflow without touching disk.
+  </Card>
+</CardGroup>
+
+## Sinks vs. Output Processors
+
+The relationship between Sinks and Output Processors mirrors the Sources / Input Processors relationship:
+
+| | Sink | Output Processor |
+|---|---|---|
+| **Location** | Defined outside any workflow | Defined inside a workflow |
+| **Reusability** | Referenced by many Output Processors | Used once per workflow |
+| **Responsibility** | Target endpoint configuration | Orchestrating data delivery out of the workflow |
+| **Example** | Sink S3 — defines bucket name and AWS credentials | Output Frame — references a Sink S3 and controls file naming |
+
+Use Sinks when the same destination is targeted by multiple workflows. When only one workflow writes to a destination, you may configure the endpoint details directly on the Output Processor.
+
+<Tip>
+  Updating a Sink asset's target (for example, changing an S3 bucket name for a production release) propagates immediately to every Output Processor that references that Sink — no per-workflow edits required.
+</Tip>

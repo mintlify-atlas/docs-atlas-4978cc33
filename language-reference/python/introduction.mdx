@@ -1,0 +1,262 @@
+---
+title: "Python in layline.io: Flow Processor Scripting"
+description: "Learn how to use Python inside layline.io's Python Asset to apply custom business logic, enrichment, filtering, and transformation to event data streams."
+---
+
+layline.io embeds a Python runtime directly into its processing engine, enabling you to insert custom scripted logic at any point in a Workflow. The Python Asset is the vehicle for this: it is a flow processor that receives messages from upstream processors, executes your Python script for each message, and forwards results downstream. You can use none, one, or as many Python Assets as your Workflow requires.
+
+## When to use the Python Asset
+
+Many data processing tasks — format conversion, simple routing, field mapping — can be accomplished with layline.io's built-in Assets alone. The Python Asset becomes valuable when you need logic that those Assets cannot express on their own:
+
+<CardGroup cols={2}>
+  <Card title="Data enrichment" icon="database">
+    Look up reference data from an external service or database and merge it into each message.
+  </Card>
+  <Card title="Complex mapping" icon="arrow-right-left">
+    Apply multi-step transformations, conditional field assignments, or data type conversions.
+  </Card>
+  <Card title="Filtering & routing" icon="filter">
+    Implement business rules that decide whether a message should be forwarded, dropped, or redirected.
+  </Card>
+  <Card title="Statistics & metrics" icon="chart-bar">
+    Accumulate counters and aggregates across a stream and emit summary records at stream end.
+  </Card>
+</CardGroup>
+
+## How the Python Asset fits into a Workflow
+
+The Python Asset is a **flow processor**: it sits between source and sink processors in a Workflow and processes each event as it passes through. Scripts are defined in the **Sources** tab of your Project (not inline in the Asset configuration), and the Asset references the script file you want to run. This separation lets you reuse the same script across multiple Assets and Workflows by parameterising behavior via [Arguments](/language-reference/python/api#processorgetarguments).
+
+```mermaid
+graph LR
+    A["Source Asset"] --> B["Python Asset<br/>(your script)"]
+    B --> C["Sink Asset"]
+```
+
+## Lifecycle hooks
+
+layline.io is a reactive system. Rather than polling for messages, your script declares named hook functions that the runtime calls automatically at specific points in the processing lifecycle. You only define the hooks your logic needs; undefined hooks are simply skipped.
+
+The following sequence shows a complete lifecycle:
+
+```mermaid
+sequenceDiagram
+    participant Send as Upstream Processor
+    participant PY as Python Processor
+    participant Receive as Downstream Processor
+
+    PY->>PY: 1. Initialize (global scope)
+    PY->>PY: 2. on_init()
+    loop Per Stream
+        PY->>PY: 3. on_stream_start()
+        loop Per Message
+            Send->>PY: deliver message
+            PY->>PY: 4a. on_pull_message()
+            PY->>PY: 4b. on_message()
+            PY->>Receive: emit message
+        end
+        PY->>PY: 5. on_stream_end()
+    end
+    alt SUCCESS
+        PY->>PY: 6a. on_prepare_commit()
+        PY->>PY: 6b. on_commit()
+    else FAILURE
+        PY->>PY: 7. on_rollback()
+    end
+    PY->>PY: 8. on_prepare_retry()
+```
+
+### 1. Global initialization
+
+Code at module level (outside any function) runs once when the Workflow instance starts. Use it to initialize constants and acquire the output port reference you will need throughout the script's lifetime.
+
+```python
+OUTPUT_PORT = processor.getOutputPort('MyOutput')
+my_var = None
+connection = None
+```
+
+### 2. on_init()
+
+Called once after global initialization. Use it for heavier setup work, such as opening a database connection.
+
+```python
+def on_init():
+    global connection
+    connection = services.MyDBService.openConnection()
+```
+
+### 3. on_stream_start()
+
+Called at the beginning of each new Stream (for example, when a new input file arrives). Reset any per-stream state here.
+
+```python
+filename = None
+
+def on_stream_start():
+    global filename
+    filename = stream.getName()
+```
+
+### 4a. on_pull_message()
+
+Called when the downstream processor signals it is ready to receive the next message but before the message is delivered. Useful only when your script itself produces additional messages (for example, generating a header record before the first data record arrives).
+
+```python
+def on_pull_message():
+    global headerWasGenerated
+    global OUTPUT_PORT
+
+    if not headerWasGenerated:
+        headerMessage = dataDictionary.createMessage(dataDictionary.type.Header)
+        headerMessage.data.PRODUCT = {
+            "RECORD_TYPE": "H",
+            "FILENAME": stream.getName()
+        }
+        stream.emit(headerMessage, OUTPUT_PORT)
+        headerWasGenerated = True
+```
+
+<Note>
+Most scripts do not need `on_pull_message`. Implement `on_message` instead for standard per-message processing.
+</Note>
+
+### 4b. on_message()
+
+The central hook. Called once for every message delivered to the Python Processor. The current message is accessible via the reserved global `message` variable, which is an instance of the [`Message`](/language-reference/python/api#message) class.
+
+```python
+OUTPUT_PORT = processor.getOutputPort('MyOutput')
+
+def on_message():
+    if message.typeName == 'Header':
+        pass  # nothing to do
+    elif message.typeName == 'Trailer':
+        handle_trailer(message)
+    elif message.typeName == 'Detail':
+        handle_detail(message)
+
+    stream.emit(message, OUTPUT_PORT)
+
+def handle_detail(detail):
+    # custom field transformation
+    pass
+```
+
+### 5. on_stream_end()
+
+Called when the current Stream reaches its end. Use it for cleanup and to emit any summary or trailer records.
+
+```python
+def on_stream_end():
+    if num_customer_data_not_found > 0:
+        stream.logInfo(
+            f'{num_customer_data_not_found} customers could not be found in the database.'
+        )
+```
+
+### 6a. on_prepare_commit()
+
+Called before the system commits the Stream. Perform final validation or emit any remaining output messages.
+
+```python
+def on_prepare_commit():
+    write_all_reject_errors()
+```
+
+### 6b. on_commit()
+
+Called after the Stream is successfully committed.
+
+```python
+def on_commit():
+    global connection
+    if connection:
+        connection.commit_transaction()
+        connection.close_connection()
+        connection = None
+```
+
+### 7. on_rollback()
+
+Called when the system requests a rollback — for example, because a downstream processor encountered an unrecoverable error.
+
+```python
+def on_rollback():
+    global connection
+    if connection:
+        try:
+            connection.rollback_transaction()
+            connection.close_connection()
+        except Exception:
+            pass
+        finally:
+            connection = None
+```
+
+### 8. on_prepare_retry()
+
+Called when the system or another Asset requests that the Stream be retried. Use it to reset state before the retry begins.
+
+```python
+def on_prepare_retry():
+    global connection
+    if connection:
+        try:
+            connection.rollback_transaction()
+            connection.close_connection()
+        except Exception:
+            pass
+        finally:
+            connection = None
+```
+
+## Referencing and reusing scripts
+
+<Warning>
+Python modules are not yet supported in layline.io but will be available in an upcoming release. Contact support for details.
+</Warning>
+
+You can create a utility script (for example `util.py`) in the Sources tab and include reusable helper functions there. Reference it from your main script by adding it as an additional source file in the Python Asset configuration. This lets common logic — data validation functions, lookup helpers, formatting utilities — be shared across multiple Python Assets without duplication.
+
+## Error handling
+
+### Unforced errors
+
+Python is interpreted, so syntax and name errors surface at runtime. If the script fails to parse or initialize when a Workflow starts, the Workflow will not start and the error is displayed in the UI with the relevant details.
+
+### Forced errors
+
+Use standard Python exception handling. Any exception that is not caught within the script bubbles up to the Python Asset's configurable failure handling:
+
+```python
+try:
+    insert_result = connection.MyInsert({
+        "DeviceID":    message.data.IOT.DEVICE_ID,
+        "Measurement": message.data.IOT.MEASUREMENT,
+        "Timestamp":   message.data.IOT.TIMESTAMP
+    })
+except Exception as error:
+    close_connection()
+    raise error
+finally:
+    connection = None
+```
+
+The Python Asset provides standard layline.io failure-handling options (retry, ignore, rollback) that apply whenever an uncaught exception reaches the Asset boundary.
+
+## Script size and structure
+
+There is no enforced limit on script size. In practice, it is good to split scripts into logical chunks and chain multiple Python Assets in the Workflow when the logic grows complex. This keeps individual scripts focused and testable, and makes the Workflow diagram self-documenting.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Python API Reference" icon="code" href="/language-reference/python/api">
+    Full reference for all built-in objects, lifecycle hooks, Message methods, Stream methods, and more.
+  </Card>
+  <Card title="Macros" icon="brackets-curly" href="/language-reference/macros">
+    Use dynamic value substitution in Asset configuration fields.
+  </Card>
+</CardGroup>

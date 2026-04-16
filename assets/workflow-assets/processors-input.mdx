@@ -1,0 +1,65 @@
+---
+title: "Input Processors: Workflow Entry Points"
+description: "Input Processors are workflow entry points. They pull from Source assets, apply Format parsing, and emit typed messages to downstream processors."
+---
+
+Input Processors are the first active components inside a workflow. They connect to data origins — files, queues, streams, HTTP endpoints — apply format parsing, and produce typed messages that downstream Flow Processors can act on. Every workflow that processes real data has at least one Input Processor. Each Input Processor references a **Source** asset (which holds connectivity parameters) and a **Format** asset (which describes how to parse the incoming data).
+
+Choosing the right Input Processor depends on how data arrives: as files, as messages pushed to a queue, as a continuous stream, or as synchronous HTTP requests.
+
+## Available input processor types
+
+<CardGroup cols={2}>
+  <Card title="Input Frame" icon="file">
+    Reads files from file systems, FTP/SFTP servers, or object storage. Works with Source File System, Source FTP, Source NFS, Source SMB, Source S3, and Source GCS. Supports polling intervals, file name patterns, and one-time reads. Most file-based workflows use this processor.
+  </Card>
+  <Card title="Input Kafka" icon="layer-group">
+    Consumes messages from Apache Kafka topics via a Source Kafka asset. Manages consumer group lifecycle, offset commits, and back-pressure. Supports exactly-once processing semantics. Use for event-driven, real-time streaming workflows.
+  </Card>
+  <Card title="Input Stream" icon="water">
+    Processes a continuous data stream from a Source asset — including Source S3 and TCP-based sources — treating the incoming bytes as a single logical stream rather than discrete files or messages. Use for high-throughput, low-latency scenarios such as IoT telemetry and metrics pipelines.
+  </Card>
+  <Card title="Input Message" icon="comment-dots">
+    Receives individual messages delivered via HTTP, TCP, UDP, or internal messaging. Use when external systems push data to the workflow on demand. Works with Source HTTP, Source TCP, and Source UDP. Supports REST endpoints, raw socket input, and message queue delivery.
+  </Card>
+  <Card title="Input Request-Response" icon="arrow-right-arrow-left">
+    Handles synchronous request-response communication patterns. Use when the workflow must return a result to the caller — for example, acting as a REST API backend or a SOAP service endpoint. Correlates incoming requests with their outgoing responses.
+  </Card>
+  <Card title="Input Service" icon="bolt">
+    Triggers a workflow from a programmatic service call or a scheduled event. Use for timer-based workflows (via Source Timer), cron jobs, or when workflows are invoked programmatically via the Source Service asset.
+  </Card>
+</CardGroup>
+
+## Configuration common to all Input Processors
+
+All Input Processors share a set of configuration sections:
+
+<AccordionGroup>
+  <Accordion title="Source reference">
+    Each Input Processor references a **Source** asset that provides the connectivity details — which Kafka cluster, which S3 bucket, which FTP server. The Source and the Input Processor are configured independently: you can swap the Source without modifying the rest of the workflow.
+  </Accordion>
+  <Accordion title="Format reference">
+    Most Input Processors reference a **Format** asset that tells the runtime how to parse incoming data. When a file arrives, the format grammar is applied to produce typed message fields. Without a format, messages are available as raw bytes only.
+  </Accordion>
+  <Accordion title="Output ports">
+    Input Processors expose one or more output ports through which parsed messages flow to the next processor in the workflow. You wire these ports in the workflow canvas to connect the Input Processor to downstream Flow Processors or Output Processors.
+  </Accordion>
+  <Accordion title="Failure handling">
+    Each Input Processor can be configured with a failure handling policy: retry, route to an error stream, or stop the workflow. This determines what happens when a message fails to parse or the source is unreachable.
+  </Accordion>
+</AccordionGroup>
+
+## Choosing an input processor
+
+| Data source type | Recommended Input Processor |
+|---|---|
+| Files on disk, FTP, S3, NFS, SMB, GCS | Input Frame |
+| Kafka topics | Input Kafka |
+| HTTP POST / webhook | Input Message |
+| Continuous byte stream (TCP, S3 stream) | Input Stream |
+| Synchronous API that must return a response | Input Request-Response |
+| Cron schedule or programmatic invocation | Input Service |
+
+<Note>
+  Input Processors live inside a Workflow and are not reusable across workflows. If two workflows need to read from the same Kafka topic, create two Input Kafka processor instances — one in each workflow — both referencing the same Source Kafka asset.
+</Note>

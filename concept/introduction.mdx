@@ -1,0 +1,129 @@
+---
+title: "What is layline.io? Platform Overview and Use Cases"
+description: "layline.io is a low-code platform for real-time and batch event data processing. Learn what it does, why it exists, and where it fits in your architecture."
+---
+
+layline.io is an opinionated event data processor that wraps the power of reactive stream management in a framework designed to make setup, deployment, and monitoring of large-scale event data processing straightforward. It provides the upgradability, carrier-grade resilience, and scalability you expect from a production-ready platform — without requiring custom code for every integration.
+
+## Why layline.io exists
+
+The volume of digital data is growing at roughly 50% per year. Businesses in nearly every industry need to gather, analyze, and exchange that data in real time, yet most of the available tooling is either too complex to operate or exclusively accessible to large enterprises with specialized engineering teams.
+
+The specific gaps that motivated layline.io:
+
+<AccordionGroup>
+  <Accordion title="Real-time data volume is growing faster than tooling can keep up">
+    Real-time data volumes are projected to increase tenfold over the coming years. Most existing platforms were not built to scale with that trajectory without significant custom engineering effort.
+  </Accordion>
+  <Accordion title="Reaping transactional value within the first three seconds is hard">
+    Companies struggle to act on real-time data in the 0–3 second window where it has the highest transactional value. Processing pipelines built on general-purpose toolkits rarely meet this latency bar without significant tuning.
+  </Accordion>
+  <Accordion title="Cloud-native architectures lack proper distributed processing support">
+    System architectures have migrated to the cloud, but solutions to support distributed real-time event processing in those environments lag behind. Most options require bespoke implementations on top of development toolkits.
+  </Accordion>
+  <Accordion title="Powerful streaming frameworks have a steep learning curve">
+    Technologies like Akka and Flink are genuinely capable, but they require specialized knowledge and do not allow complete setup and operations through configuration alone.
+  </Accordion>
+</AccordionGroup>
+
+## What layline.io does
+
+layline.io lets you create individual event workflow processing logic and deploy it across a distributed processing network — all without custom coding. It supports any event-processing scenario, from a single laptop to geographically distributed production clusters.
+
+<Steps>
+  <Step title="Create">
+    Use the web-based **Configuration Center** to create a **Project**. Within the Project, define one or more **Workflows** by assembling **Processors** from pre-configured **Assets**. Assets can be reused across Workflows and can inherit configuration from other Assets of the same kind.
+  </Step>
+  <Step title="Deploy">
+    When your configuration is ready, deploy Workflows to a **Reactive Engine** running on any Node — your laptop, a Docker container, or a Kubernetes cluster. A Reactive Cluster of multiple Engines automatically propagates the deployment to all members.
+  </Step>
+  <Step title="Monitor">
+    Monitor execution through the Configuration Center. Adjust operating parameters at runtime — such as the number of parallel Workflows — without downtime. Use the Operations view to balance workload across Nodes.
+  </Step>
+  <Step title="Iterate">
+    Inject new and changed Workflows into a running system. layline.io supports configuration updates without requiring full restarts or planned downtime.
+  </Step>
+</Steps>
+
+## Key platform capabilities
+
+<CardGroup cols={2}>
+  <Card title="Fast data" icon="bolt">
+    High-speed, low-latency processing that reduces hardware requirements and cost.
+  </Card>
+  <Card title="Elastic scaling" icon="arrows-up-down-left-right">
+    Automatically adapts to changing workloads and balances across nodes using intelligent algorithms. Scale up and out.
+  </Card>
+  <Card title="Broad connectivity" icon="plug">
+    Connects to all popular data sources and sinks, both in real-time and batch — including Kafka, S3, FTP, REST, databases, and more.
+  </Card>
+  <Card title="Distributed deployment" icon="network-wired">
+    Deploy locally on a single node or across geographically scattered environments as if they were one system.
+  </Card>
+  <Card title="Resilience" icon="shield-halved">
+    Nodes take on the work of failed peers until they rejoin the cluster. No single point of failure.
+  </Card>
+  <Card title="Payload awareness" icon="magnifying-glass">
+    Not just a data pipe — layline.io understands payload structure by configuration, enabling filtering, mapping, and enrichment based on message content.
+  </Card>
+  <Card title="One-click deployment" icon="rocket">
+    Deploy to multiple nodes with a single action. Deployments propagate automatically to all Reactive Engines in a cluster.
+  </Card>
+  <Card title="Multi-OS support" icon="computer">
+    Runs on current Linux, macOS, and Windows operating system versions.
+  </Card>
+</CardGroup>
+
+## Use cases
+
+layline.io is infrastructure software applicable across nearly any digitized industry. Common scenarios include:
+
+<Tabs>
+  <Tab title="Real-time streaming">
+    **Stream Data Processing** — real-time streaming scenarios with multiple ingestion points, sophisticated data treatment, and continuous non-stop operation.
+
+    **Complex Event Processing** — scenarios requiring utmost flexibility, scalability, and adaptability when correlating and acting on sequences of events.
+
+    **Systems Monitoring** — feed data from any source in real time for the purpose of systems and infrastructure monitoring.
+  </Tab>
+  <Tab title="Integration and mediation">
+    **Data Integration** — multi-faceted scenarios requiring fast, reliable connectivity to a variety of real-time and non-real-time data sources and sinks.
+
+    **Data Mediation** — involving elements of data transformation, multi-connectivity, custom data formats, and massive data volumes. Typical in telecommunications and finance.
+
+    **Corporate API Hub** — establish a corporate API layer that acts as a single gateway between internal systems and external partners.
+  </Tab>
+  <Tab title="Transformation and ETL">
+    **Data Transformation** — transform data from one shape to another. Apply enrichment, filtering, and routing, then feed into any target.
+
+    **ETL / ELT** — big-data loading and transformation routines for small to very large and complex scenarios.
+
+    **Data Filtering** — filter data from streams based on custom rules without writing custom ingestion code.
+  </Tab>
+  <Tab title="Edge and batch">
+    **Edge Computing** — deployment in sophisticated distributed environments where computing needs to be autonomous and spread across geographies.
+
+    **Batch Data Processing** — traditional batch processing in a cloud-native architecture, at larger scale than legacy batch systems support.
+  </Tab>
+</Tabs>
+
+<Note>
+  The use cases for layline.io in its field of expertise are virtually endless. Any industry undergoing digital transformation — telecommunications, finance, logistics, manufacturing, healthcare — likely has scenarios that fit.
+</Note>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Architecture overview" icon="diagram-project" href="/concept/architecture-overview">
+    Learn how the Configuration Server, Configuration Center, and Reactive Engine work together.
+  </Card>
+  <Card title="Projects, Assets, and Workflows" icon="layer-group" href="/concept/projects-workflows">
+    Understand the building blocks you assemble to create processing logic.
+  </Card>
+  <Card title="Data formats and the data dictionary" icon="book" href="/concept/data-dictionary">
+    See how layline.io understands and unifies your message formats at runtime.
+  </Card>
+  <Card title="Quickstart" icon="play" href="/quickstart">
+    Get layline.io running and build your first workflow.
+  </Card>
+</CardGroup>

@@ -1,0 +1,235 @@
+---
+title: "Cluster Management: Nodes, Alarms, and Monitoring"
+description: "Manage and monitor your layline.io cluster — connect to nodes, control deployments, configure alarms, schedule workflows, and coordinate resource access."
+---
+
+The Cluster section of Operations is the infrastructure view of your layline.io deployment. A cluster is a logical assembly of one or more Reactive Engine instances, each running on a node — a physical server, virtual machine, or Docker container. All nodes in a cluster must be able to reach each other over the network; they can be physically or geographically distributed. Multiple clusters can be managed from the same Configuration Center. This page covers every major controller and tool available under the Cluster tab.
+
+## Cluster login
+
+Before you can monitor or manage a cluster, you must authenticate with it. The Cluster Login panel is the entry point for establishing that connection.
+
+### Authentication methods
+
+<Tabs>
+  <Tab title="Username / password">
+    The standard login method uses credentials stored in the cluster's own user database.
+
+    Enter your **User name** and **Password**, then click **Login**. The system validates your credentials against the cluster's user store and establishes a session. Use the eye icon next to the password field to toggle visibility while typing.
+  </Tab>
+  <Tab title="OpenID Connect / SSO">
+    If your cluster is configured to use external identity providers, additional login buttons appear below the password field. Supported providers include:
+
+    - Corporate SSO systems (Okta, Azure AD, Auth0, and similar)
+    - Social identity providers (Google, GitHub, and similar)
+    - Any custom OIDC-compatible service
+
+    Click the provider button to initiate the OAuth/OIDC flow. You are redirected to the provider's authentication page and returned to the Configuration Center after successful authentication.
+  </Tab>
+</Tabs>
+
+### Connection status
+
+The login panel shows the cluster's reachability status before and during login:
+
+| Status | Meaning |
+|--------|---------|
+| Spinning indicator + "Trying to contact cluster..." | The Configuration Center is resolving the cluster address and testing connectivity |
+| Green checkmark + "Cluster available" | The cluster is reachable and the Login button is active |
+| Red icon + "Cluster not available" | The cluster cannot be reached — the Login button stays disabled |
+
+When the cluster is not available, common causes include network connectivity issues, the cluster node being offline or restarting, a firewall blocking the connection, or an incorrect cluster URL. The system automatically retries the connection check every 3 seconds.
+
+### Session management
+
+Sessions expire after a period of inactivity. An orange banner reading "You were logged out due to inactivity" appears, and your operational context (selected cluster, open panels) is preserved so you can resume immediately after re-authenticating.
+
+If the network connection drops while you are logged in, a warning modal appears indicating the connection to the cluster was lost. Active monitoring and control operations are suspended until connectivity is restored.
+
+To log out manually, click your username in the top-right corner of the Operations interface and select **Log out**.
+
+<Note>
+  Session timeout duration is configured by your cluster administrator. If sessions expire too quickly for your operational work, request a policy adjustment.
+</Note>
+
+## Cluster overview
+
+The Cluster Overview panel gives you a high-level health summary of all nodes in the cluster. Each node appears with its current state, and you can see at a glance whether the cluster is fully operational or whether individual nodes require attention. From the overview you can navigate directly into a node's detail view to investigate further.
+
+## Cluster node detail
+
+The Cluster Node Detail view provides a deep dive into a single node. It shows per-node metrics, logs, and the current execution context — which deployment is running, which workflows are active on that node, and their states. This view is especially useful for debugging: you can switch your debugging context to a specific node to examine its log output in isolation and correlate events on that node with the broader cluster state.
+
+## Alarm center
+
+The Alarm Center is the real-time alert hub for the cluster. It surfaces problems that require operational attention — hardware thresholds, workflow failures, connectivity issues, and any other condition that has been configured to trigger a notification.
+
+From the Alarm Center you can:
+
+- View all active and recently fired alarms with their severity, timestamp, and affected component
+- Acknowledge alarms to signal that they are being investigated
+- Configure alarm rules and thresholds to match your operational requirements
+- Route notifications to email, Microsoft Teams, or other configured targets
+
+<Tip>
+  Use the Alarm Center as your first stop when an alert fires. It provides the context you need before drilling into Cluster Node Detail or Engine State for the root cause.
+</Tip>
+
+## Deployment storage
+
+Deployment Storage is the central controller for managing which deployments are active on the cluster and how they are distributed across Reactive Engine nodes.
+
+### How deployments are structured
+
+Deployments in a cluster are stored in a version-tree structure similar to a version control system. Every cluster has a special **DeploymentRoot** tag — a zero deployment containing no workflows. When you send a new deployment from a project, it is attached to an existing deployment in the tree. The system stores only the differences between versions.
+
+The Deployments tab shows all deployment tags available on the cluster in a table with the following columns:
+
+| Column | Description |
+|--------|-------------|
+| **Action** | A `DEFAULT` badge for the active default, or a **Make default** button |
+| **Digest** | Short digest label; a `DUP` badge appears if the content is identical to a previous deployment |
+| **Created** | Timestamp when the deployment was created |
+| **Name** | The deployment tag name — click to view details in the panel below |
+| **Graph** | Visualization of the deployment's position in the dependency hierarchy |
+
+You can view deployments either **by time** (chronological order) or **by digest** (grouped by content).
+
+### Activating a deployment
+
+The primary action in Deployment Storage is activating a deployment. There are three levels of assignment, applied in order of precedence:
+
+<Steps>
+  <Step title="Default assignment (lowest precedence)">
+    Select a deployment in the Deployments tab and click **Make default**. This activates the deployment across all nodes that do not have a more specific rule. For most single-deployment clusters, this is the only action needed.
+
+    Setting **DeploymentRoot** as the default effectively shuts down all processing on the cluster — no workflows will run.
+  </Step>
+  <Step title="Role assignment">
+    In the **Assignments** tab, use **Add Role Assignment** to associate a deployment with a node role. Any node carrying that role receives this deployment unless it has a direct node assignment overriding it.
+  </Step>
+  <Step title="Direct node assignment (highest precedence)">
+    Use **Add Node Assignment** to assign a specific deployment to a specific node by address. This overrides both role and default assignments.
+  </Step>
+</Steps>
+
+<Warning>
+  A single Reactive Engine node can only run one deployment at a time. Assigning a new deployment to a node that already has one running will cause the node to discard the previous deployment and activate the new one.
+</Warning>
+
+### Uploading a deployment from file
+
+Deployments are not created inside Deployment Storage — they are generated in the **Project → Deployments** tab by using the **Write to file** action on a deployment asset (Deployment Composition, Engine Configuration, Scheduler Setting, or Tag Setting). The output is a JSON file.
+
+To install it on the cluster:
+
+<Steps>
+  <Step title="Open the upload dialog">
+    In the Deployments tab, click **Upload Deployments** in the detail panel at the bottom.
+  </Step>
+  <Step title="Add the file">
+    Drag and drop the JSON deployment file into the dialog, or use the **+** button to browse for it.
+  </Step>
+  <Step title="Review and apply">
+    After upload, the dialog shows the deployment's metadata. Optionally override the tag name and description, select the base deployment to attach it to, then click **Apply Deployment**.
+  </Step>
+</Steps>
+
+### Deleting a deployment
+
+Click the trash icon next to a deployment name to remove it. You cannot delete the currently active default deployment, and you cannot delete DeploymentRoot.
+
+### Log tab
+
+The Log tab in Deployment Storage shows real-time component logs for the deployment storage controller itself. Use it to troubleshoot upload failures, activation errors, or assignment issues.
+
+## Scheduler master
+
+The Scheduler Master controller determines how workflows are distributed and scaled across the cluster's Reactive Engine nodes.
+
+### How workflow scaling works
+
+A workflow can run multiple times on a single node, and the same workflow can run on multiple nodes simultaneously. The scheduler controls both dimensions:
+
+- **Total instances** — the target number of parallel workflow instances across the entire cluster
+- **Per-node limits** — minimum and maximum instance counts per node
+- **Weight** — a relative priority value used to balance competing workflows across nodes
+
+When you increase the total instance count for a workflow, the cluster immediately balances the additional instances across available nodes. Nodes with a maximum instance limit of `1` are skipped for scale-out. The scheduler always places new instances on the node that will result in the smallest total weight difference between all available nodes.
+
+<Note>
+  Weight-based balancing has no effect in single-node clusters. Weights only matter when the cluster has two or more nodes competing for instances.
+</Note>
+
+### Scheduler settings
+
+The Scheduler Settings panel has two tabs:
+
+<Tabs>
+  <Tab title="Nodes view">
+    Displays a tree organized by node, then by workflows running on each node. Select the root **Scheduler** entry for a cluster-wide summary, or select a specific node to see only the workflows and settings for that node.
+  </Tab>
+  <Tab title="Workflows view">
+    Displays the same information organized by workflow first, then by the nodes where each workflow is running. Useful when you want to adjust the global instance count or weight for a workflow regardless of which node it runs on.
+  </Tab>
+</Tabs>
+
+For each workflow you can adjust:
+
+- **Target instances** — the total number of parallel instances to run cluster-wide (use the +/- buttons; the change takes effect immediately)
+- **Weight** — the relative scheduling priority (higher weight means the workflow consumes more of the node's capacity budget)
+- **Min/max instances per node** — constrain how many instances can run on a given node; checking **unlimited** for the minimum means the node may run zero instances of that workflow
+
+## Stream monitor
+
+The Stream Monitor controller gives you real-time visibility into active data streams running on the cluster. It lets you observe and manage throughput, monitor for backpressure conditions, and inspect the state of individual stream processing chains. Use the Stream Monitor when you need to confirm that data is flowing through pipelines at the expected rate or to identify bottlenecks in stream processing.
+
+## Access coordinator
+
+The Access Coordinator manages access to sources and resources across the cluster, preventing duplicate processing and coordinating access to limited resources such as partitioned Kafka topics.
+
+### Sources coordinator
+
+The Sources Coordinator tracks every data source that has been processed by a workflow. The cluster maintains a processing history for each source so that items are not reprocessed after they have already been handled.
+
+<AccordionGroup>
+  <Accordion title="Viewing processed sources">
+    The Sources tab lists all sources the cluster has configured as part of a workflow (8 sources in a typical example). Selecting a source shows its processing history on the right — for file sources, this is the list of files that have been read. You can filter sources by name or by processing state.
+  </Accordion>
+  <Accordion title="Resetting a source to reprocess items">
+    The cluster will not reprocess a source item once it appears in the processing history — even if you resupply the item to the source. To force reprocessing:
+
+    1. Select the source from the list
+    2. Select the specific item you want to reprocess from the history
+    3. Click **Reset selected** to remove that item from the history
+
+    To clear the entire history for a source, click **Reset all**. After the item is removed, resupplying it to the source will cause the cluster to process it again.
+  </Accordion>
+</AccordionGroup>
+
+### Resources coordinator
+
+The Resources Coordinator manages static, limited resources — the canonical example is a Kafka topic divided into a fixed number of partitions. Each partition can be reserved and released by workflows. When all partitions are reserved, the resource is depleted until one is released.
+
+The coordinator shows each resource group on the left. Selecting an entry displays its partitions or slots on the right, with an indicator for which are currently reserved. To free a reserved resource, select it and click **Revoke selected**. To release all at once, click **Revoke all**.
+
+## Security storage
+
+The Security Storage controller provides secure credential management for the cluster. layline.io connects to many external systems and APIs that require credentials — these secrets are managed centrally in Security Storage rather than embedded in configuration files, reducing the risk of exposure. Secrets defined in Security Storage are referenced in your Asset configurations using the `${sec:secretName}` macro syntax — the actual credential value is never stored in the project configuration itself.
+
+## See also
+
+<CardGroup cols={2}>
+  <Card title="Engine state" icon="gauge-high" href="/operations/engine-state">
+    Live runtime view of running workflows, services, and connections.
+  </Card>
+  <Card title="Audit trail" icon="clock-rotate-left" href="/operations/audit-trail">
+    Historical record of workflow executions and stream events.
+  </Card>
+  <Card title="Operations overview" icon="circle-info" href="/operations/overview">
+    Introduction to all three Operations sections and how they relate.
+  </Card>
+  <Card title="Assets overview" icon="puzzle-piece" href="/assets/overview">
+    Design and configure the assets that run in your cluster.
+  </Card>
+</CardGroup>

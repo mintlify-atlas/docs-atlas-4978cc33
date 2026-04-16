@@ -1,0 +1,449 @@
+---
+title: "JavaScript Processor Examples and Patterns"
+description: "Real-world JavaScript patterns for layline.io: header/detail/trailer mapping, JDBC service calls, transactional inserts, async invocation, and connections."
+---
+
+This page collects concrete, working patterns extracted from the layline.io source repository. Each example focuses on one scenario that appears frequently in production Workflows. You can use them as starting points and adapt field names and service references to your own Project.
+
+## Header / Detail / Trailer message mapping
+
+A very common pattern in batch processing is reading a flat stream of input records and producing a structured output that starts with a Header, contains Detail records, and ends with a Trailer carrying a total count. This example filters records by a configurable category before emitting them.
+
+The script below is the full `MapProduct.js` used in the JavaScript Asset documentation:
+
+```javascript
+/**
+ * Filters inbound product records by category and maps them to a
+ * structured output format (Header / Detail / Trailer).
+ */
+
+const OUTPUT_PORT = processor.getOutputPort('Output-1');
+let totalRecords = 0;
+let headerEmitted = false;
+
+// Category to filter on — set via Arguments (e.g. "Electronics")
+let CATEGORY_FILTER = null;
+
+export function onInit() {
+    const args = processor.getArguments();
+    CATEGORY_FILTER = args?.categoryFilter ?? null;
+}
+
+export function onStreamStart() {
+    stream.logInfo('--- onStreamStart');
+    totalRecords = 0;
+    headerEmitted = false;
+}
+
+export function onMessage() {
+    const category = message.data.Category;
+
+    // Skip records that don't match the filter
+    if (CATEGORY_FILTER && category !== CATEGORY_FILTER) {
+        return;
+    }
+
+    // Write header on first matching record
+    if (!headerEmitted) {
+        const headerMessage = dataDictionary.createMessage(dataDictionary.type.Header);
+        headerMessage.data.PRODUCT = {
+            RECORD_TYPE: 'H',
+            FILENAME: 'Id;Code;Name;Category;Price;StockQuantity;Color;LaunchDate'
+        };
+        stream.emit(headerMessage, OUTPUT_PORT);
+        headerEmitted = true;
+    }
+
+    // Create and emit a Detail record
+    const detailMessage = dataDictionary.createMessage(dataDictionary.type.Detail);
+    detailMessage.data.PRODUCT = {
+        RECORD_TYPE: 'D',
+        ID: message.data.Id,
+        CODE: message.data.Code,
+        NAME: message.data.Name,
+        CATEGORY: message.data.Category,
+        PRICE: message.data.Price,
+        STOCK_QUANTITY: message.data.StockQuantity,
+        COLOR: message.data.Color,
+        LAUNCH_DATE: message.data.LaunchDate
+    };
+    stream.emit(detailMessage, OUTPUT_PORT);
+    totalRecords++;
+}
+
+export function onStreamEnd() {
+    stream.logInfo('--- onStreamEnd');
+
+    if (totalRecords > 0) {
+        const trailerMessage = dataDictionary.createMessage(dataDictionary.type.Trailer);
+        trailerMessage.data.PRODUCT = {
+            RECORD_TYPE: 'T',
+            RECORD_COUNT: totalRecords
+        };
+        stream.emit(trailerMessage, OUTPUT_PORT);
+    }
+}
+```
+
+**Key points:**
+
+- `processor.getArguments()` retrieves the JSON arguments configured in the JavaScript Asset editor. This lets you reuse the same script with different filter values.
+- `dataDictionary.createMessage()` creates a new empty message of a given type — essential when the outbound structure differs from the inbound one.
+- The header is emitted lazily on the first matching record so that streams with no matching records produce no output at all.
+- The trailer is emitted in `onStreamEnd`, after all records have been processed and `totalRecords` is final.
+
+---
+
+## Routing messages by type
+
+When a stream contains mixed record types (Header, Detail, Trailer), `message.typeName` provides a clean dispatch mechanism:
+
+```javascript
+const OUTPUT_PORT = processor.getOutputPort('MyOutput');
+
+export function onMessage() {
+    if (message.typeName === 'Header') {
+        // do nothing with the header, pass through
+    } else if (message.typeName === 'Detail') {
+        handleDetail();
+    } else if (message.typeName === 'Trailer') {
+        handleTrailer();
+    }
+
+    stream.emit(message, OUTPUT_PORT);
+}
+
+function handleDetail() {
+    const m = message.data.IOT.MEASUREMENT;
+    const VENDOR = Status.getVendorByName('MyVendorLongName');
+
+    if (m < 0) {
+        message.addStatus(Severity.ERROR, Status.create(VENDOR, 'ILLEGAL_MEASUREMENT', m));
+    }
+}
+
+function handleTrailer() {
+    // finalize trailer logic
+}
+```
+
+Alternatively, use `message.is()` with a data dictionary reference for a type-safe check:
+
+```javascript
+const MY_RECORD_TYPE = dataDictionary.type.MyFormat.Detail;
+
+export function onMessage() {
+    if (message.is(MY_RECORD_TYPE)) {
+        // process detail records
+    }
+    stream.emit(message, OUTPUT_PORT);
+}
+```
+
+---
+
+## Reading from a JDBC Service (synchronous)
+
+Services linked to a JavaScript Asset are accessible through the `services` namespace. The following example queries a database for reference data keyed by `callType`:
+
+```javascript
+/**
+ * Retrieve call type name from database by its call type code.
+ */
+function getCallTypeNameById(callType) {
+    let callTypeName = null;
+
+    try {
+        // Synchronous invocation — waits for the result before continuing
+        const callTypeResult = services.ReferenceDataService.GetCallTypeData({
+            CallType: callType
+        });
+
+        // Service functions return a Message; SQL results are in .data as an array
+        if (callTypeResult && callTypeResult.data.length > 0) {
+            callTypeName = callTypeResult.data[0].Description;
+        } else {
+            callTypeName = 'NA';
+        }
+
+        processor.logInfo('callType: ' + callType + ' --> callTypeName: ' + callTypeName);
+
+    } catch (error) {
+        // handle error
+    } finally {
+        // do final actions
+    }
+
+    return callTypeName;
+}
+```
+
+<Note>
+Service functions always return a `Message`. For SQL-backed services (JDBC), results are available as an array at `result.data`. Use `result.data.length > 0` to guard against empty result sets, and `result.data[0]` to access the first row.
+</Note>
+
+---
+
+## Reading from a JDBC Service (asynchronous / Promise-style)
+
+If you uncheck **Use synchronous services as default** in the JavaScript Asset editor, service calls return a Promise. Use `.then()` and `.catch()`:
+
+```javascript
+function getCallTypeNameById(callType) {
+    let callTypeName = null;
+
+    services.ReferenceDataService.GetCallTypeData({
+        CallType: callType
+    }).then(function (callTypeResult) {
+
+        if (callTypeResult && callTypeResult.data.length > 0) {
+            callTypeName = callTypeResult.data[0].Description;
+        } else {
+            callTypeName = 'NA';
+        }
+
+        processor.logInfo('callType: ' + callType + ' --> callTypeName: ' + callTypeName);
+        return callTypeName;
+
+    }).catch(function (error) {
+        // handle error
+    });
+}
+```
+
+---
+
+## Transactional database INSERT
+
+When you need explicit transaction control — for example to commit multiple rows atomically or to roll back on error — acquire an explicit connection using `openConnection()`:
+
+```javascript
+let connection = null;
+
+export function onStreamStart() {
+    if (!connection) {
+        connection = services.DBService.openConnection();
+    }
+    connection.beginTransaction();
+}
+
+export function onMessage() {
+    try {
+        // InsertFileInfo is a function defined in the JDBC Service configuration
+        const fileId = connection.InsertFileInfo({
+            FileName: fileInfo.fileName,
+            FileStatus: fileInfo.fileStatus,
+            RecTotal: fileInfo.recTotal,
+            RecFiltered: fileInfo.recFiltered,
+            RecUploaded: fileInfo.recUploaded,
+            RecRejected: fileInfo.recRejected,
+            FileSize: fileInfo.fileSize,
+            AggFlag: fileInfo.aggFlag,
+            EarliestRecordTime: fileInfo.earliestRecordTime,
+            LastRecordTime: fileInfo.lastRecordTime,
+            OrgId: fileInfo.orgId,
+            UserName: fileInfo.userName
+        });
+
+        // Auto-increment fields are returned as the first element of result.data
+        fileInfo.fileId = fileId.data[0];
+
+    } catch (error) {
+        connection.rollbackTransaction();
+        throw error;
+    }
+}
+
+export function onCommit() {
+    if (connection) {
+        connection.commitTransaction();
+        connection.closeConnection();
+        connection = null;
+    }
+}
+
+export function onRollback() {
+    if (connection) {
+        try {
+            connection.rollbackTransaction();
+            connection.closeConnection();
+        } catch (err) {
+        } finally {
+            connection = null;
+        }
+    }
+}
+```
+
+<Warning>
+Always set `connection = null` after calling `closeConnection()`. If you do not, the connection object is not released and may cause resource leaks.
+</Warning>
+
+---
+
+## Error handling and rollback
+
+When something goes wrong mid-stream, you can signal a rollback with a descriptive status rather than simply throwing:
+
+```javascript
+export function onMessage() {
+    const seq = message.data.IOT.SEQ_NO;
+
+    if (!isValidSequence(seq)) {
+        stream.requestRollback(Status.create(VENDOR, 'SEQ_NUMBER_UNKNOWN', seq));
+        return;
+    }
+
+    stream.emit(message, OUTPUT_PORT);
+}
+```
+
+For errors that should trigger a retry after a delay (for example, a temporary database unavailability):
+
+```javascript
+export function onStreamStart() {
+    try {
+        connection = services.MyDBService.openConnection();
+    } catch (error) {
+        stream.requestRetry(Status.create(VENDOR, 'DB_NOT_AVAILABLE'), 30000);
+    }
+}
+```
+
+To attach error metadata to an individual message without rolling back the entire stream:
+
+```javascript
+function handleDetail() {
+    const m = message.data.IOT.MEASUREMENT;
+    const VENDOR = Status.getVendorByName('MyVendorLongName');
+
+    if (m < 0) {
+        message.addStatus(Severity.ERROR, Status.create(VENDOR, 'ILLEGAL_MEASUREMENT', m));
+    }
+}
+```
+
+---
+
+## Reusing utility functions across scripts
+
+Place shared helpers in a separate source file and import them by path:
+
+```javascript
+// util.js — shared helper
+export function getUtcTimeOffset(dateA, dateB) {
+    // implementation
+}
+```
+
+```javascript
+// main.js — importing the helper
+
+// Import a single function
+import { getUtcTimeOffset } from './util.js';
+
+// Import multiple functions
+import { getUtcTimeOffset, formatDate } from './util.js';
+
+// Import with an alias
+import { getUtcTimeOffset as getUtc } from './util.js';
+
+// Import all exports under a namespace
+import * as utils from '../utils.js';
+
+// Absolute project path
+import { getUtcTimeOffset } from '/src/main/javascript/utils.js';
+
+const offset = getUtcTimeOffset(dateA, dateB);
+const aliasedOffset = getUtc(dateA, dateB);
+const nsOffset = utils.getUtcTimeOffset(dateA, dateB);
+```
+
+---
+
+## Generating a header before the first data message (onPullMessage)
+
+In some pipelines, you need to emit a header record *before* the first upstream event arrives. Use `onPullMessage` for this:
+
+```javascript
+let headerWasGenerated = false;
+
+export function onPullMessage() {
+    if (!headerWasGenerated) {
+        const headerMessage = dataDictionary.createMessage(dataDictionary.type.Header);
+        headerMessage.data.PRODUCT = {
+            RECORD_TYPE: 'H',
+            FILENAME: stream.getName()
+        };
+        stream.emit(headerMessage, OUTPUT_PORT);
+        headerWasGenerated = true;
+    }
+}
+
+export function onMessage() {
+    // normal per-record processing
+    stream.emit(message, OUTPUT_PORT);
+}
+```
+
+`onPullMessage` is called when the downstream processor is ready for more data — before the next message is delivered by the upstream. This gives you an opportunity to inject a header or other synthetic records into the output without being triggered by an inbound event.
+
+---
+
+## Using stream metadata
+
+When you need to inspect information about the stream source (file path, Kafka topic, S3 object size, etc.), use `stream.getMetadata()`:
+
+```javascript
+export function onStreamStart() {
+    const meta = stream.getMetadata();
+
+    // For a Kafka stream:
+    // meta.data.GroupId, meta.data.Topic, meta.data.Partition
+
+    // For a file stream:
+    // meta.data.Path, meta.data.Size, meta.data.LastModified, meta.data.FolderSetup
+
+    stream.logInfo('Processing stream: ' + stream.getName() + ' (id: ' + stream.getId() + ')');
+}
+```
+
+---
+
+## Controlling output file names
+
+If your JavaScript processor feeds a file-writing downstream processor, you can rename the output file programmatically:
+
+```javascript
+export function onStreamStart() {
+    const today = new Date().toISOString().slice(0, 10);
+    stream.setOutputName('processed-' + today + '.csv');
+    stream.setOutputPath('/data/processed/');
+}
+```
+
+To set different names/paths per downstream processor (useful when the JavaScript Asset has multiple output ports):
+
+```javascript
+export function onStreamStart() {
+    stream.setProcessorOutputName('FileOutput', 'result.csv');
+    stream.setProcessorOutputPath('FileOutput', '/data/results/');
+}
+```
+
+---
+
+## Tracking metrics
+
+Use named counters to track operational statistics:
+
+```javascript
+const signalCounter = metrics.getCounter('Counter.Signals.*.MyCounter');
+
+export function onMessage() {
+    signalCounter.increment();
+    stream.emit(message, OUTPUT_PORT);
+}
+```
+
+Counters are visible in the layline.io monitoring UI and can be used to build dashboards or trigger alerts.

@@ -1,0 +1,157 @@
+---
+title: "Operations: Monitor and Control layline.io Deployments"
+description: "The Operations section is your mission control for live layline.io deployments — monitor cluster health, inspect engine state, and review audit history."
+---
+
+Once you've designed your workflows in the Assets section and deployed them, the Operations section becomes your primary interface for observing and managing what is actually running. Operations gives you three complementary views into a live system: the infrastructure view (Cluster), the runtime view (Engine State), and the history view (Audit Trail). Each answers a different question about your deployment.
+
+<CardGroup cols={3}>
+  <Card title="Cluster management" icon="server" href="/operations/cluster">
+    Monitor nodes, manage deployments, configure alarms, and inspect scheduler and stream health across the cluster.
+  </Card>
+  <Card title="Engine state" icon="gauge-high" href="/operations/engine-state">
+    Inspect the live runtime — running workflows, services, connections, sources, sinks, formats, and extensions.
+  </Card>
+  <Card title="Audit trail" icon="clock-rotate-left" href="/operations/audit-trail">
+    Browse the complete record of workflow executions and stream events for debugging and compliance.
+  </Card>
+</CardGroup>
+
+## What each section covers
+
+The Operations section is organized around three core areas. Understanding their scope helps you navigate to the right place quickly.
+
+<AccordionGroup>
+  <Accordion title="Cluster management" icon="server">
+    The Cluster section covers the infrastructure layer — the collection of Reactive Engine nodes that form a cluster. From here you can:
+
+    - **Log in and connect** to a cluster through the Cluster Login panel, supporting both username/password and OpenID Connect identity providers
+    - **Inspect node detail** — drill into per-node metrics, logs, and debugging context for any node in the cluster
+    - **Manage deployments** through Deployment Storage — view the deployment tree, set the active default, upload new deployments from file, and configure node or role-based assignments
+    - **Control scheduling** — use the Scheduler Master to configure how many instances of each workflow run, on which nodes, and with what weight balancing
+    - **Monitor streams** via the Stream Monitor controller for real-time throughput and backpressure visibility
+    - **Respond to alarms** in the Alarm Center — view real-time alerts, configure thresholds, and route notifications
+    - **Coordinate access** to sources and resources with the Access Coordinator — check processing history, reset processed sources, and free up reserved resource partitions (such as Kafka topic partitions)
+    - **Manage secrets** securely through the Security Storage controller
+  </Accordion>
+  <Accordion title="Engine state" icon="gauge-high">
+    While Cluster shows you the infrastructure, Engine State shows you what is actually executing on it. The live runtime view covers every asset category deployed and running:
+
+    - **Workflows** — active workflow instances, their per-node distribution, processor states, and throughput metrics
+    - **Services** — Timer, HTTP, JDBC, and other running services with health indicators
+    - **Connections** — health and pool status of all connection assets
+    - **Sources** — input sources (File, Kafka, HTTP, etc.) with read positions and error logs
+    - **Sinks** — output sinks (File, Kafka, S3, etc.) with write status
+    - **Formats** — format parsers and serializer runtime state
+    - **Resources** — Data Dictionaries, Directories, and other resources
+    - **Extensions** — loaded extensions such as Prometheus or AWS integrations
+
+    The Engine Summary toolbar at the top gives you an instant health check across all categories — green means healthy, red means something needs attention.
+  </Accordion>
+  <Accordion title="Audit trail" icon="clock-rotate-left">
+    The Audit Trail provides a comprehensive record of all workflow and stream-related actions:
+
+    - **Workflow executions** — start, completion, and failure events for every workflow instance
+    - **Stream events** — data arrival, processing milestones, and stream lifecycle events
+
+    The Audit Trail is distinct from the Alarm Center (which shows current problems) and the node logs (which show low-level infrastructure events). Use it when you need a searchable history of what happened, when, and with what outcome.
+  </Accordion>
+</AccordionGroup>
+
+## Who uses Operations
+
+Operations is used across roles with different levels of access:
+
+| Role | Typical tasks |
+|------|---------------|
+| **Operations engineer** | Monitor cluster health, acknowledge and respond to alarms, manage deployment activations, tune scheduler settings |
+| **Developer** | Debug running workflows, inspect live asset state, trace data flow through sources and sinks, review audit history for failed executions |
+| **Administrator** | Manage user access and permissions, review audit logs, configure secrets and security storage |
+
+Access to Operations is permission-controlled. Read-only access allows viewing metrics, logs, and state. Operational access adds the ability to restart workflows, acknowledge alarms, and trigger deployments. Administrative access covers user management and full audit log access.
+
+## Navigating the Operations UI
+
+The Operations section uses a three-level navigation pattern that is consistent across all sub-sections.
+
+<Steps>
+  <Step title="Section tabs">
+    Switch between the three top-level sections: **Cluster**, **Engine State**, and **Audit Trail**. These tabs are always visible at the top of the Operations area.
+  </Step>
+  <Step title="Category sidebar">
+    Within each section, a sidebar lists the available tools and controllers — for example, Alarm Center, Scheduler, and Deployment Storage under Cluster. Click an entry to load it in the main panel.
+  </Step>
+  <Step title="Detail panels">
+    Most tools let you drill into a specific entity — a node, a workflow instance, a log entry — by clicking it in the main list. The detail panel opens on the right.
+  </Step>
+</Steps>
+
+## Key concepts
+
+### Cluster vs. engine
+
+A **cluster** is the physical or virtual infrastructure — the collection of nodes on which Reactive Engines run. A node can be a physical server, a virtual machine, or a Docker container. An **engine** is the layline.io runtime process executing your workflows. A cluster can run multiple engines; each engine belongs to exactly one cluster. Multiple clusters can be managed from the same Configuration Center.
+
+### Configuration vs. live state
+
+The Assets section holds your configuration — what *should* be running. The Operations section shows live state — what *is* running right now. If you see a discrepancy (for example, a workflow that is configured but not running), it usually indicates a deployment failure, a pending rollout, or a runtime error that needs investigation.
+
+### Alarms vs. logs
+
+**Alarms** are notifications about current problems that require attention — they are actionable now. **Logs** are a historical record of past events for analysis. Alarms are found in the Alarm Center; logs appear in the Cluster Node Detail and the Audit Trail.
+
+## Common investigation workflows
+
+### Investigating an alarm
+
+<Steps>
+  <Step title="Open the Alarm Center">
+    Navigate to **Cluster → Alarm Center** to see the active alert with its details and severity.
+  </Step>
+  <Step title="Check cluster health">
+    Review **Cluster → Cluster Overview** to see whether any nodes are in a degraded state.
+  </Step>
+  <Step title="Inspect Engine State">
+    Open **Engine State** and look for red error icons on the affected workflow, service, or connection.
+  </Step>
+  <Step title="Review Audit Trail">
+    Check the **Audit Trail** to see whether recent workflow executions or stream events correlate with the alarm time.
+  </Step>
+  <Step title="Take corrective action">
+    Restart the affected workflow, redeploy, adjust scheduler settings, or escalate based on findings.
+  </Step>
+</Steps>
+
+### Tracing a data flow issue
+
+<Steps>
+  <Step title="Check the Audit Trail">
+    Start in **Audit Trail** to identify workflow instances that failed or produced unexpected results.
+  </Step>
+  <Step title="Inspect Engine State sources and sinks">
+    Use **Engine State → Sources** and **Sinks** to confirm data is arriving and being written as expected.
+  </Step>
+  <Step title="Review workflow and service health">
+    Check **Engine State → Workflows** and **Services** for error states or unexpected shutdowns.
+  </Step>
+  <Step title="Drill into node logs">
+    Use **Cluster → Cluster Node Detail** to inspect raw logs and metrics on the specific node running the affected workflow.
+  </Step>
+</Steps>
+
+## See also
+
+<CardGroup cols={2}>
+  <Card title="Cluster management" icon="server" href="/operations/cluster">
+    Nodes, deployments, scheduler, alarms, and cluster controllers.
+  </Card>
+  <Card title="Engine state" icon="gauge-high" href="/operations/engine-state">
+    Live runtime view of all deployed asset types.
+  </Card>
+  <Card title="Audit trail" icon="clock-rotate-left" href="/operations/audit-trail">
+    Workflow execution history and stream event records.
+  </Card>
+  <Card title="Assets overview" icon="puzzle-piece" href="/assets/overview">
+    Building the components that run in Operations.
+  </Card>
+</CardGroup>

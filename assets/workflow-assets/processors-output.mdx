@@ -1,0 +1,56 @@
+---
+title: "Output Processors: Write Data from Workflows"
+description: "Output Processors are workflow exit points. They serialize messages and send them to Sink assets — files, streams, or dev-null during development."
+---
+
+Output Processors are the final stage of a layline.io workflow. They receive messages from Flow Processors (or directly from Input Processors in simple pass-through pipelines), apply serialization using a configured Format asset, and deliver the resulting data to a configured Sink asset. Every workflow that produces output has at least one Output Processor.
+
+Like Input Processors, Output Processors are configured inside a workflow and are not reusable across workflows. The **Sink** asset they reference — which holds the destination endpoint configuration — is reusable.
+
+## Available output processor types
+
+<CardGroup cols={2}>
+  <Card title="Output Frame" icon="file-export">
+    Write messages to file-based destinations — local file systems, FTP/SFTP servers, NFS shares, SMB shares, S3 buckets, or Google Cloud Storage. Works with Sink File System, Sink FTP, Sink NFS, Sink SMB, Sink S3, and Sink GCS. Supports configurable file naming patterns, file rotation rules, and batching behavior. This is the most common Output Processor for file-producing workflows.
+  </Card>
+  <Card title="Output Stream" icon="bolt">
+    Send messages to streaming destinations such as Kafka topics, AWS Kinesis streams, and other stream-oriented sinks. Works with Sink Kafka and Sink Kinesis. Supports batching, compression, and configurable delivery guarantees. Use for event-streaming pipelines where processed messages feed downstream consumers.
+  </Card>
+  <Card title="Output Dev Null" icon="trash">
+    Discard all messages without writing them anywhere. Use during development and performance testing to measure workflow throughput without I/O overhead, or to route unwanted message streams to a dead-end path in a branched workflow without causing errors. Has no configuration beyond a name.
+  </Card>
+</CardGroup>
+
+## Configuration common to all Output Processors
+
+<AccordionGroup>
+  <Accordion title="Sink reference">
+    Output Frame and Output Stream reference a **Sink** asset that provides the target endpoint — the S3 bucket name, the Kafka topic, the file system path. The Sink asset holds all connectivity details; the Output Processor holds the delivery behavior (file naming, batching, rotation).
+  </Accordion>
+  <Accordion title="Format reference">
+    Output Frame and Output Stream reference a **Format** asset that controls serialization — how the in-memory message object is turned into bytes on disk or a wire message. The Format must be compatible with the message types your Flow Processors produce.
+  </Accordion>
+  <Accordion title="Input ports">
+    Output Processors expose input ports. You wire these ports in the workflow canvas from upstream Flow Processors or Input Processors. Multiple input ports let you merge several streams into one output.
+  </Accordion>
+  <Accordion title="Failure handling">
+    Output Processors support failure handling policies — what to do when a write fails: retry the write, route the message to an error stream, or stop the workflow. Configure retry counts and backoff behavior to match the tolerance of your destination system.
+  </Accordion>
+</AccordionGroup>
+
+## Choosing an output processor
+
+| Destination type | Recommended Output Processor |
+|---|---|
+| Files (local, FTP, S3, NFS, SMB, GCS) | Output Frame |
+| Kafka topics, Kinesis streams | Output Stream |
+| Testing / throughput benchmarking | Output Dev Null |
+| Discarding an unwanted message branch | Output Dev Null |
+
+<Note>
+  For destinations not covered by Output Frame or Output Stream — such as SQS queues, SNS topics, WebSocket connections, or SharePoint — use a **Service** asset (e.g., Message Service, Queue Service) called from a JavaScript or Python Flow Processor, combined with Output Dev Null to terminate the workflow leg cleanly.
+</Note>
+
+<Tip>
+  During initial workflow development, wire all output paths to **Output Dev Null** so you can run end-to-end tests against real input data without writing to production destinations. Swap to the real Output Processor once the transformation logic is verified.
+</Tip>

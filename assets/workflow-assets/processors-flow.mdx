@@ -1,0 +1,96 @@
+---
+title: "Flow Processors: Transform, Route, and Enrich Data"
+description: "Flow Processors handle workflow logic. JavaScript, Python, Mapping, Filter and Routing, AI Classifier, Throttle, and Stream Boundary are all built-in."
+---
+
+Flow Processors are the heart of every workflow. They receive messages from Input Processors (or from other Flow Processors), apply transformation, routing, enrichment, or control logic, and pass messages onward to Output Processors or other Flow Processors. You can chain multiple Flow Processors in sequence or in parallel, and you can branch the message stream into different paths based on message content.
+
+Each Flow Processor type addresses a specific category of processing task. For custom business logic, JavaScript and Python processors give you full scripting capability with access to the message data, the global Data Dictionary, and any configured Services. Built-in processors like Mapping, Filter & Routing, and Throttle cover common patterns without requiring code.
+
+## Available flow processor types
+
+### Scripted logic
+
+<CardGroup cols={2}>
+  <Card title="JavaScript" icon="js">
+    Execute custom JavaScript (ECMAScript) code to transform, filter, enrich, or route messages. Your script implements lifecycle hooks — `onInit`, `onStreamStart`, `onMessage`, `onStreamEnd`, `onShutdown` — that the runtime calls at the appropriate points in the message lifecycle. Full access to the `message`, `stream`, `dataDictionary`, and mapped Service objects. Supports passing JSON arguments from the asset configuration to allow the same script to behave differently in different processor instances.
+  </Card>
+  <Card title="Python" icon="python">
+    Execute custom Python code using the same lifecycle hooks as the JavaScript processor — `on_init`, `on_stream_start`, `on_message`, `on_stream_end`, `on_shutdown`. Use Python when your team prefers Python, or when you need Python libraries for data science tasks, statistical computation, or ML inference. Service Mappings and JSON arguments work identically to the JavaScript processor.
+  </Card>
+</CardGroup>
+
+Both scripted processors require a **Source Script** defined in the project's Sources tab, and both support **Service Mappings** to connect configured Service assets (JDBC, HTTP, Cassandra, etc.) by logical name to the script's service calls.
+
+### Routing and filtering
+
+<CardGroup cols={2}>
+  <Card title="Filter and Routing" icon="code-branch">
+    Route messages to different output ports or discard them based on configurable rule conditions. Rules are evaluated top-to-bottom; the first matching rule determines the output port (or drops the message). No scripting required — routing conditions are defined through the UI. Use for content-based routing, if/then/else branching, and stream splitting.
+  </Card>
+  <Card title="Mapping" icon="shuffle">
+    Transform data structures between source and target schemas using a visual drag-and-drop mapping editor. Map fields from one format namespace to another, apply built-in functions (string manipulation, date conversion, arithmetic), and perform lookups. Use when converting between internal format and a partner API format without writing code.
+  </Card>
+</CardGroup>
+
+### AI and machine learning
+
+<CardGroup cols={2}>
+  <Card title="AI Classifier" icon="brain">
+    Apply a trained machine learning model to classify messages in real time. The processor takes configured input fields from the current message, passes them to the model, and writes the predicted class back into a message attribute. Rules are evaluated top-to-bottom — the first rule whose conditions match is applied. Use for fraud detection, content categorization, transaction classification, and ML-driven routing. Requires an **AI Model Resource** pointing to a trained model stored in the cluster's AI Storage.
+  </Card>
+  <Card title="AI Trainer" icon="graduation-cap">
+    Generate labeled training examples from message data as they flow through a workflow. Use to build or update the training datasets that the AI Classifier consumes. Pairs with the AI Classifier for a complete training-then-inference pipeline where you improve model accuracy from production data.
+  </Card>
+</CardGroup>
+
+### Stream control
+
+<CardGroup cols={2}>
+  <Card title="Stream Boundary" icon="scissors">
+    Split a continuous input stream into discrete logical chunks (sub-streams) based on configurable boundary conditions. For example, convert a never-ending Kafka topic stream into individual files by triggering a new stream boundary whenever a specific record type appears. The downstream Output Processor sees each chunk as a separate stream and writes it as a separate file.
+  </Card>
+  <Card title="Throttle" icon="gauge">
+    Limit the rate at which messages pass through a workflow leg. Configure a maximum number of messages per time interval (e.g., 100 messages per second). Use when downstream systems have API rate limits, when external databases need protection from bursts, or when SLAs require controlled throughput. Supports sustained rate limiting.
+  </Card>
+  <Card title="Input Frame Committer" icon="check-square">
+    Control precisely when input offsets or acknowledgments are committed back to the source. By default, input acknowledgment happens automatically. Use this processor when you need to delay commitment until the message has been fully processed and written to output — for example, ensuring Kafka offsets are only committed after the corresponding record is confirmed written to a database.
+  </Card>
+</CardGroup>
+
+## Lifecycle hooks for scripted processors
+
+Both JavaScript and Python processors implement the same lifecycle model:
+
+<Steps>
+  <Step title="onInit / on_init">
+    Called once when the project starts up. Use to initialize state, read arguments, and perform one-time setup. This runs before any stream data is processed.
+  </Step>
+  <Step title="onStreamStart / on_stream_start">
+    Called at the beginning of each new input stream (e.g., a new file, a new Kafka batch boundary). Use to reset per-stream counters and emit header records.
+  </Step>
+  <Step title="onMessage / on_message">
+    Called for every message that arrives at the processor's input port. This is where your main transformation and routing logic lives.
+  </Step>
+  <Step title="onStreamEnd / on_stream_end">
+    Called when the current stream ends. Use to emit trailer records, flush aggregations, or perform end-of-stream cleanup.
+  </Step>
+  <Step title="onShutdown / on_shutdown">
+    Called once when the workflow stops. Use to release external resources or flush final state.
+  </Step>
+</Steps>
+
+## Connecting services to scripts
+
+Both JavaScript and Python processors support **Service Mappings** — you add a mapping entry that pairs a configured Service asset (HTTP Service, JDBC Service, Cassandra Service, etc.) with a logical name used inside the script. This keeps the service implementation details out of the script and makes it easy to swap the underlying service without changing script code.
+
+```javascript
+// In the Service Mapping configuration, you map "PriceService" → HTTP Service asset
+// In your script:
+const price = services.PriceService.getPrice({ symbol: message.data.Order.Symbol });
+message.data.Order.CurrentPrice = price.value;
+```
+
+<Tip>
+  Use the **Filter and Routing** processor for simple content-based routing — no code needed. Reach for **JavaScript** or **Python** when routing logic is complex, when you need to compute derived values, or when you need to call external services during message processing.
+</Tip>

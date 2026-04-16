@@ -1,0 +1,89 @@
+---
+title: "Assets in layline.io: Building Blocks of Pipelines"
+description: "Assets are the building blocks of every layline.io pipeline — sources, formats, processors, sinks, and deployment targets assembled into workflows."
+---
+
+Assets are the fundamental building blocks of every layline.io pipeline. Rather than writing infrastructure code from scratch, you configure typed assets — sources, formats, processors, sinks, and deployment targets — and assemble them into workflows through the visual Configuration Center. Each asset is defined once and can be referenced across multiple workflows.
+
+Assets fall into two top-level categories: **Workflow Assets** define how data is ingested, shaped, transformed, and delivered. **Deployment Assets** define where and how your workflows run in a Reactive Engine or cluster.
+
+## Workflow assets
+
+Workflow Assets are the operational components inside a pipeline. You compose them together in a Workflow to form a complete data-processing path from source to destination.
+
+<CardGroup cols={2}>
+  <Card title="Sources" icon="plug" href="/assets/workflow-assets/sources">
+    Reusable origin definitions — Kafka, S3, FTP, HTTP, SQS, TCP, OneDrive, and more. Define once, reference from multiple input processors.
+  </Card>
+  <Card title="Sinks" icon="arrow-right-to-bracket" href="/assets/workflow-assets/sinks">
+    Reusable destination definitions — Kafka, S3, FTP, SQS, SNS, EventBridge, SharePoint, WebSocket, and more.
+  </Card>
+  <Card title="Formats" icon="file-lines" href="/assets/workflow-assets/formats">
+    Parse and serialize structured data — ASN.1, Data Dictionary, Generic (CSV, fixed-width), HTTP, and XML formats.
+  </Card>
+  <Card title="Connections" icon="link" href="/assets/workflow-assets/connections">
+    Centralized credentials and connection parameters — AWS, Kafka, FTP, Google Cloud, MS Graph, SMB, NFS, and WebDAV.
+  </Card>
+  <Card title="Input processors" icon="inbox" href="/assets/workflow-assets/processors-input">
+    Workflow entry points for files, Kafka topics, messages, streams, and request-response patterns.
+  </Card>
+  <Card title="Flow processors" icon="code-branch" href="/assets/workflow-assets/processors-flow">
+    Transform, route, enrich, and classify data — JavaScript, Python, Mapping, Filter/Routing, AI Classifier, and more.
+  </Card>
+  <Card title="Output processors" icon="paper-plane" href="/assets/workflow-assets/processors-output">
+    Workflow exit points for writing files, sending to streaming platforms, or discarding data during development.
+  </Card>
+  <Card title="Services" icon="server" href="/assets/workflow-assets/services">
+    Call external APIs, query databases, and interact with message queues from within flow processors.
+  </Card>
+</CardGroup>
+
+## Deployment assets
+
+Deployment Assets describe your runtime infrastructure and control how workflows are packaged, targeted, and scheduled.
+
+<Card title="Deployment assets" icon="rocket" href="/assets/deployment-assets">
+  Engine Configuration, Scheduler Settings, Cluster, Tag, and Composition assets — everything you need to ship workflows to a Reactive Engine.
+</Card>
+
+## How assets relate to each other
+
+A typical data pipeline connects the following asset layers:
+
+<Steps>
+  <Step title="Define connectivity">
+    Create **Connection** assets (e.g., Kafka Connection, AWS Connection) to hold credentials and endpoint configuration. Create **Source** and **Sink** assets that reference those connections.
+  </Step>
+  <Step title="Define data structure">
+    Create **Format** assets (e.g., Generic Format for CSV, XML Format, Data Dictionary) that describe how incoming and outgoing messages are structured.
+  </Step>
+  <Step title="Assemble the workflow">
+    In a **Workflow**, wire together **Input Processors** (which reference Sources and Formats), **Flow Processors** (for transformation and routing logic), and **Output Processors** (which reference Sinks). Add **Services** where processors need to call external systems.
+  </Step>
+  <Step title="Deploy">
+    Create **Engine Configuration** and **Scheduler Settings** deployment assets, bundle them into a **Deployment Composition**, and send the composition to a **Cluster**.
+  </Step>
+</Steps>
+
+## Asset categories at a glance
+
+| Category | Purpose |
+|---|---|
+| Sources | Reusable input endpoints referenced by Input Processors |
+| Sinks | Reusable output endpoints referenced by Output Processors |
+| Formats | Parse input data or serialize output data |
+| Connections | Centralize credentials for external systems |
+| Input Processors | Entry points into a Workflow |
+| Flow Processors | Business logic — transform, route, enrich |
+| Output Processors | Exit points from a Workflow |
+| Services | Calls to external APIs, databases, and queues |
+| Resources | Shared secrets, environment variables, AI models |
+| Extensions | Custom platform extensions (Prometheus, AWS SDK) |
+| Engine Configuration | Maps workflows to a specific engine instance |
+| Scheduler Settings | Per-workflow resource and concurrency limits |
+| Cluster | Network endpoints for Reactive Engine clusters |
+| Deployment Composition | Bundles all deployment assets into one deployable unit |
+
+<Tip>
+  New to layline.io? Read [Core Concepts](/quickstart/core-concepts) first to understand how Projects, Assets, Workflows, and Deployments fit together before diving into individual asset types.
+</Tip>
